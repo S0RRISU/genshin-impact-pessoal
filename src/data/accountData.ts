@@ -1,4 +1,4 @@
-export type DataSource = 'hoyolab' | 'enka' | 'json' | 'uigf' | 'sorrisu'
+export type DataSource = 'hoyolab' | 'enka' | 'json' | 'uigf' | 'paimon-moe' | 'sorrisu'
 
 export type Provenance = {
   source: DataSource
@@ -23,17 +23,39 @@ export type WishRecord = {
   time: string
   gachaType: string
   rarity: number | null
+  banner?: string
+  itemId?: string
+  itemType?: string
+  pity?: number | string
+  sourceMetadata?: Record<string, string | number | boolean | null>
   provenance: Provenance
 }
 
 export type WishArchive = {
+  uid?: string
   records: WishRecord[]
   provenance: Provenance
+  totalRecordCount?: number
+  invalidRecordCount?: number
+  bannerBreakdown?: Record<string, number>
+  warnings?: string[]
 }
 
 export type ImportedAccountCharacter = {
   id: string
   name: string
+  rarity?: number
+  friendship?: number
+  constellation?: number
+  /** Availability flags describe source coverage; they never imply missing values. */
+  hasDetailedBuild?: boolean
+  /** Basic HoYoLAB equipment is preserved separately from Enka item-instance detail. */
+  baseWeapon?: ImportedWeapon
+  sourceProvenance?: Partial<Record<'hoyolab' | 'enka', Provenance>>
+  /** Exact Enka showcase costumeId value. Unknown IDs remain stored but do not select art. */
+  costumeId?: number | string
+  /** Set only when the Enka costume catalog matches both this character and a safe art icon. */
+  costumeArtUrl?: string
   level?: number
   element?: string
   nation?: string
@@ -42,13 +64,14 @@ export type ImportedAccountCharacter = {
   stats?: Record<string, number>
   weapon?: ImportedWeapon
   artifacts?: ImportedArtifact[]
-  assetSources?: { avatar?: string; splash?: string; element?: string }
+  assetSources?: { avatar?: string; splash?: string; element?: string; costume?: string }
   provenance: Provenance
 }
 
 export type ImportedWeapon = {
   id: string
   name: string
+  rarity?: number
   level?: number
   refinement?: number
   iconUrl?: string

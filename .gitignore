@@ -11,6 +11,20 @@ node_modules
 dist
 dist-ssr
 *.local
+*.tmp
+*.temp
+*.bak
+*~
+Thumbs.db
+Desktop.ini
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Editor directories and files
 .vscode/*
@@ -30,6 +44,9 @@ dist-ssr
 .env
 .env.*
 !.env.example
+coletor-hoyolab/
+hoyolab-sync*.json
+paimon-moe*.json
 *.pem
 *.key
 *.p12

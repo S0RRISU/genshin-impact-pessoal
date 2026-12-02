@@ -6,7 +6,7 @@ import { mapEnkaApiData, refreshImportedAccountMetadata } from '../src/services/
 import { parseImportedAccounts, upsertImportedAccount } from '../src/data/accountPersistence.ts'
 
 const catalog = {
-  characters: { '10000060': { Element: 'Water', NameTextMapHash: 60, SideIconName: 'UI_AvatarIcon_Side_Yelan' } },
+  characters: { '10000060': { Element: 'Water', NameTextMapHash: 60, SideIconName: 'UI_AvatarIcon_Side_Yelan', Costumes: { '206001': { avatarId: 10000060, art: 'UI_Costume_YelanCostumeSummer' } } } },
   loc: { pt: { '60': 'Yelan', 'WeaponHash': 'Arco de Teste', 'ArtifactHash': 'Flor de Teste', 'SET': 'Conjunto' }, en: {} },
   supplemental: {
     '10000060': { name: 'Yelan', element: 'Hydro', nation: 'Liyue' },
@@ -78,6 +78,58 @@ test('TTL reutiliza resposta até expirar e busca novamente depois', async (t) =
 test('showcase vazio é aceito sem inventar personagem', () => {
   const account = mapEnkaApiData('123456789', fixture({ avatarInfoList: [] }), '2026-12-01T00:00:00.000Z', catalog)
   assert.deepEqual(account.characters, [])
+})
+
+test('personagem sem costumeId mantém a arte padrão', () => {
+  const account = mapEnkaApiData('123456789', fixture(), '2026-12-01T00:00:00.000Z', catalog)
+  const character = account.characters[0]
+  assert.equal(character.costumeId, undefined)
+  assert.equal(character.costumeArtUrl, undefined)
+  assert.equal(character.splashArtUrl, '/assets/characters/10000060/splash.png')
+})
+
+test('costumeId conhecido só resolve quando personagem e catálogo coincidem', async () => {
+  const raw = fixture({ playerInfo: { nickname: 'Arquivo real', showAvatarInfoList: [{ avatarId: 10000060, level: 90, costumeId: 206001 }] } })
+  const account = mapEnkaApiData('123456789', raw, '2026-12-01T00:00:00.000Z', catalog)
+  const character = account.characters[0]
+  assert.equal(character.costumeId, 206001)
+  assert.equal(character.costumeArtUrl, 'https://enka.network/ui/UI_Costume_YelanCostumeSummer.png')
+  assert.equal(character.assetSources?.costume, 'Enka.Network · characters.json Costumes.art')
+
+  const enkaCharacters = JSON.parse(await readFile(new URL('../public/data/enka/characters.json', import.meta.url), 'utf8'))
+  assert.equal(enkaCharacters['10000060'].Costumes['206001'].avatarId, 10000060)
+  assert.equal(enkaCharacters['10000060'].Costumes['206001'].art, 'UI_Costume_YelanCostumeSummer')
+})
+
+test('costumeId desconhecido é preservado sem trocar a arte padrão', () => {
+  const raw = fixture({ playerInfo: { nickname: 'Arquivo real', showAvatarInfoList: [{ avatarId: 10000060, level: 90, costumeId: '299999' }] } })
+  const account = mapEnkaApiData('123456789', raw, '2026-12-01T00:00:00.000Z', catalog)
+  const character = account.characters[0]
+  assert.equal(character.costumeId, '299999')
+  assert.equal(character.costumeArtUrl, undefined)
+  assert.equal(character.splashArtUrl, '/assets/characters/10000060/splash.png')
+})
+
+test('costume sem imagem segura ou associado a outro personagem mantém splash padrão', () => {
+  const raw = fixture({ playerInfo: { nickname: 'Arquivo real', showAvatarInfoList: [{ avatarId: 10000060, level: 90, costumeId: 206001 }] } })
+  const invalidImageCatalog = { ...catalog, characters: { '10000060': { ...catalog.characters['10000060'], Costumes: { '206001': { avatarId: 10000060, art: 'invalid costume icon' } } } } }
+  const missingImage = mapEnkaApiData('123456789', raw, '2026-12-01T00:00:00.000Z', invalidImageCatalog).characters[0]
+  assert.equal(missingImage.costumeId, 206001)
+  assert.equal(missingImage.costumeArtUrl, undefined)
+  assert.equal(missingImage.splashArtUrl, '/assets/characters/10000060/splash.png')
+
+  const wrongCharacterCatalog = { ...catalog, characters: { '10000060': { ...catalog.characters['10000060'], Costumes: { '206001': { avatarId: 10000014, art: 'UI_Costume_YelanCostumeSummer' } } } } }
+  const mismatchedImage = mapEnkaApiData('123456789', raw, '2026-12-01T00:00:00.000Z', wrongCharacterCatalog).characters[0]
+  assert.equal(mismatchedImage.costumeArtUrl, undefined)
+})
+
+test('costumeId original e payload Enka sobrevivem à persistência local', () => {
+  const raw = fixture({ playerInfo: { nickname: 'Arquivo real', showAvatarInfoList: [{ avatarId: 10000060, level: 90, costumeId: 206001 }] } })
+  const account = mapEnkaApiData('123456789', raw, '2026-12-01T00:00:00.000Z', catalog)
+  const persisted = parseImportedAccounts(JSON.stringify(upsertImportedAccount([], account)))[0]
+  assert.equal(persisted.characters[0].costumeId, 206001)
+  assert.deepEqual(persisted.rawSourcePayload, raw)
+  assert.equal(persisted.characters[0].costumeArtUrl, 'https://enka.network/ui/UI_Costume_YelanCostumeSummer.png')
 })
 
 test('personagens desconhecidos não entram no carrossel e preservam o payload bruto', () => {
