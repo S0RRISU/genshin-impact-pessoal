@@ -1,0 +1,131 @@
+export type DataSource = 'hoyolab' | 'enka' | 'json' | 'uigf' | 'sorrisu'
+
+export type Provenance = {
+  source: DataSource
+  importedAt: string
+  sourceLabel: string
+  uid?: string
+  lastUpdated?: string
+  externalId?: string
+}
+
+export type DataState<T> =
+  | { status: 'disconnected' }
+  | { status: 'loading' }
+  | { status: 'connected'; data: T; provenance: Provenance }
+  | { status: 'partial'; data: T; provenance: Provenance; missing: string[] }
+  | { status: 'empty' }
+  | { status: 'error'; message: string }
+
+export type WishRecord = {
+  id: string
+  name: string
+  time: string
+  gachaType: string
+  rarity: number | null
+  provenance: Provenance
+}
+
+export type WishArchive = {
+  records: WishRecord[]
+  provenance: Provenance
+}
+
+export type ImportedAccountCharacter = {
+  id: string
+  name: string
+  level?: number
+  element?: string
+  nation?: string
+  avatarUrl?: string
+  splashArtUrl?: string
+  stats?: Record<string, number>
+  weapon?: ImportedWeapon
+  artifacts?: ImportedArtifact[]
+  assetSources?: { avatar?: string; splash?: string; element?: string }
+  provenance: Provenance
+}
+
+export type ImportedWeapon = {
+  id: string
+  name: string
+  level?: number
+  refinement?: number
+  iconUrl?: string
+  baseAttack?: number
+  provenance: Provenance
+  iconSource?: string
+}
+
+export type ImportedArtifact = {
+  id: string
+  name: string
+  level?: number
+  iconUrl?: string
+  slot?: string
+  setName?: string
+  mainStat?: { name: string; value: number }
+  substats?: { name: string; value: number }[]
+  provenance: Provenance
+  iconSource?: string
+}
+
+export type ImportedAccount = {
+  uid?: string
+  nickname?: string
+  adventureRank?: number
+  worldLevel?: number
+  finishAchievementCount?: number
+  profileUnavailable?: boolean
+  characters: ImportedAccountCharacter[]
+  rawSourcePayload?: unknown
+  unmappedCharacters?: UnmappedCharacterRecord[]
+  provenance: Provenance
+}
+
+export type UnmappedCharacterRecord = {
+  avatarId: string
+  reason: 'missing_catalog_entry' | 'missing_name'
+  rawKind: 'enka-avatar-info' | 'legacy-mapped-record'
+  detectedAt: string
+  raw: Record<string, unknown>
+}
+
+export type Account = ImportedAccount
+export type Character = ImportedAccountCharacter
+export type Weapon = ImportedWeapon
+export type Artifact = ImportedArtifact
+export type Wish = WishRecord
+
+export type Build = {
+  id: string
+  characterId: string
+  weapon?: Weapon
+  artifacts: Artifact[]
+  stats?: Record<string, number>
+  provenance: Provenance
+}
+
+export type Ranking = {
+  id: string
+  characterId: string
+  percentile?: number
+  rankLabel?: string
+  provenance: Provenance
+}
+
+export type DataSourceRecord = {
+  source: DataSource
+  lastUpdated: string
+  uid?: string
+  status: 'available' | 'unavailable'
+}
+
+export type CalculatedBuildEvaluation = {
+  source: 'sorrisu'
+  calculatedAt: string
+  characterId: string
+  personalGrade: string | null
+  personalScore: number | null
+  globalPercentile: number | null
+}

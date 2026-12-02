@@ -1,0 +1,765 @@
+{
+  "source": "https://github.com/theBowja/genshin-db",
+  "revision": "8e5badd60b5d894284ccc927a56c9683529d2592",
+  "fetchedAt": "2026-12-02T01:03:19.939Z",
+  "characters": {
+    "10000002": {
+      "name": "Kamisato Ayaka",
+      "element": "Cryo",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/kamisatoayaka.json"
+    },
+    "10000003": {
+      "name": "Jean",
+      "element": "Anemo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/jean.json"
+    },
+    "10000005": {
+      "name": "Aether",
+      "element": "None",
+      "nation": "",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/aether.json"
+    },
+    "10000006": {
+      "name": "Lisa",
+      "element": "Electro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/lisa.json"
+    },
+    "10000007": {
+      "name": "Lumine",
+      "element": "None",
+      "nation": "",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/lumine.json"
+    },
+    "10000014": {
+      "name": "Barbara",
+      "element": "Hydro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/barbara.json"
+    },
+    "10000015": {
+      "name": "Kaeya",
+      "element": "Cryo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/kaeya.json"
+    },
+    "10000016": {
+      "name": "Diluc",
+      "element": "Pyro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/diluc.json"
+    },
+    "10000020": {
+      "name": "Razor",
+      "element": "Electro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/razor.json"
+    },
+    "10000021": {
+      "name": "Amber",
+      "element": "Pyro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/amber.json"
+    },
+    "10000022": {
+      "name": "Venti",
+      "element": "Anemo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/venti.json"
+    },
+    "10000023": {
+      "name": "Xiangling",
+      "element": "Pyro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/xiangling.json"
+    },
+    "10000024": {
+      "name": "Beidou",
+      "element": "Electro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/beidou.json"
+    },
+    "10000025": {
+      "name": "Xingqiu",
+      "element": "Hydro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/xingqiu.json"
+    },
+    "10000026": {
+      "name": "Xiao",
+      "element": "Anemo",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/xiao.json"
+    },
+    "10000027": {
+      "name": "Ningguang",
+      "element": "Geo",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/ningguang.json"
+    },
+    "10000029": {
+      "name": "Klee",
+      "element": "Pyro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/klee.json"
+    },
+    "10000030": {
+      "name": "Zhongli",
+      "element": "Geo",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/zhongli.json"
+    },
+    "10000031": {
+      "name": "Fischl",
+      "element": "Electro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/fischl.json"
+    },
+    "10000032": {
+      "name": "Bennett",
+      "element": "Pyro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/bennett.json"
+    },
+    "10000033": {
+      "name": "Tartaglia",
+      "element": "Hydro",
+      "nation": "Snezhnaya",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/tartaglia.json"
+    },
+    "10000034": {
+      "name": "Noelle",
+      "element": "Geo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/noelle.json"
+    },
+    "10000035": {
+      "name": "Qiqi",
+      "element": "Cryo",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/qiqi.json"
+    },
+    "10000036": {
+      "name": "Chongyun",
+      "element": "Cryo",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/chongyun.json"
+    },
+    "10000037": {
+      "name": "Ganyu",
+      "element": "Cryo",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/ganyu.json"
+    },
+    "10000038": {
+      "name": "Albedo",
+      "element": "Geo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/albedo.json"
+    },
+    "10000039": {
+      "name": "Diona",
+      "element": "Cryo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/diona.json"
+    },
+    "10000041": {
+      "name": "Mona",
+      "element": "Hydro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/mona.json"
+    },
+    "10000042": {
+      "name": "Keqing",
+      "element": "Electro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/keqing.json"
+    },
+    "10000043": {
+      "name": "Sucrose",
+      "element": "Anemo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/sucrose.json"
+    },
+    "10000044": {
+      "name": "Xinyan",
+      "element": "Pyro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/xinyan.json"
+    },
+    "10000045": {
+      "name": "Rosaria",
+      "element": "Cryo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/rosaria.json"
+    },
+    "10000046": {
+      "name": "Hu Tao",
+      "element": "Pyro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/hutao.json"
+    },
+    "10000047": {
+      "name": "Kaedehara Kazuha",
+      "element": "Anemo",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/kaedeharakazuha.json"
+    },
+    "10000048": {
+      "name": "Yanfei",
+      "element": "Pyro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/yanfei.json"
+    },
+    "10000049": {
+      "name": "Yoimiya",
+      "element": "Pyro",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/yoimiya.json"
+    },
+    "10000050": {
+      "name": "Thoma",
+      "element": "Pyro",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/thoma.json"
+    },
+    "10000051": {
+      "name": "Eula",
+      "element": "Cryo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/eula.json"
+    },
+    "10000052": {
+      "name": "Raiden Shogun",
+      "element": "Electro",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/raidenshogun.json"
+    },
+    "10000053": {
+      "name": "Sayu",
+      "element": "Anemo",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/sayu.json"
+    },
+    "10000054": {
+      "name": "Sangonomiya Kokomi",
+      "element": "Hydro",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/sangonomiyakokomi.json"
+    },
+    "10000055": {
+      "name": "Gorou",
+      "element": "Geo",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/gorou.json"
+    },
+    "10000056": {
+      "name": "Kujou Sara",
+      "element": "Electro",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/kujousara.json"
+    },
+    "10000057": {
+      "name": "Arataki Itto",
+      "element": "Geo",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/aratakiitto.json"
+    },
+    "10000058": {
+      "name": "Yae Miko",
+      "element": "Electro",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/yaemiko.json"
+    },
+    "10000059": {
+      "name": "Shikanoin Heizou",
+      "element": "Anemo",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/shikanoinheizou.json"
+    },
+    "10000060": {
+      "name": "Yelan",
+      "element": "Hydro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/yelan.json"
+    },
+    "10000061": {
+      "name": "Kirara",
+      "element": "Dendro",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/kirara.json"
+    },
+    "10000062": {
+      "name": "Aloy",
+      "element": "Cryo",
+      "nation": "",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/aloy.json"
+    },
+    "10000063": {
+      "name": "Shenhe",
+      "element": "Cryo",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/shenhe.json"
+    },
+    "10000064": {
+      "name": "Yun Jin",
+      "element": "Geo",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/yunjin.json"
+    },
+    "10000065": {
+      "name": "Kuki Shinobu",
+      "element": "Electro",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/kukishinobu.json"
+    },
+    "10000066": {
+      "name": "Kamisato Ayato",
+      "element": "Hydro",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/kamisatoayato.json"
+    },
+    "10000067": {
+      "name": "Collei",
+      "element": "Dendro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/collei.json"
+    },
+    "10000068": {
+      "name": "Dori",
+      "element": "Electro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/dori.json"
+    },
+    "10000069": {
+      "name": "Tighnari",
+      "element": "Dendro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/tighnari.json"
+    },
+    "10000070": {
+      "name": "Nilou",
+      "element": "Hydro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/nilou.json"
+    },
+    "10000071": {
+      "name": "Cyno",
+      "element": "Electro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/cyno.json"
+    },
+    "10000072": {
+      "name": "Candace",
+      "element": "Hydro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/candace.json"
+    },
+    "10000073": {
+      "name": "Nahida",
+      "element": "Dendro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/nahida.json"
+    },
+    "10000074": {
+      "name": "Layla",
+      "element": "Cryo",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/layla.json"
+    },
+    "10000075": {
+      "name": "Wanderer",
+      "element": "Anemo",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/wanderer.json"
+    },
+    "10000076": {
+      "name": "Faruzan",
+      "element": "Anemo",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/faruzan.json"
+    },
+    "10000077": {
+      "name": "Yaoyao",
+      "element": "Dendro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/yaoyao.json"
+    },
+    "10000078": {
+      "name": "Alhaitham",
+      "element": "Dendro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/alhaitham.json"
+    },
+    "10000079": {
+      "name": "Dehya",
+      "element": "Pyro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/dehya.json"
+    },
+    "10000080": {
+      "name": "Mika",
+      "element": "Cryo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/mika.json"
+    },
+    "10000081": {
+      "name": "Kaveh",
+      "element": "Dendro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/kaveh.json"
+    },
+    "10000082": {
+      "name": "Baizhu",
+      "element": "Dendro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/baizhu.json"
+    },
+    "10000083": {
+      "name": "Lynette",
+      "element": "Anemo",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/lynette.json"
+    },
+    "10000084": {
+      "name": "Lyney",
+      "element": "Pyro",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/lyney.json"
+    },
+    "10000085": {
+      "name": "Freminet",
+      "element": "Cryo",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/freminet.json"
+    },
+    "10000086": {
+      "name": "Wriothesley",
+      "element": "Cryo",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/wriothesley.json"
+    },
+    "10000087": {
+      "name": "Neuvillette",
+      "element": "Hydro",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/neuvillette.json"
+    },
+    "10000088": {
+      "name": "Charlotte",
+      "element": "Cryo",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/charlotte.json"
+    },
+    "10000089": {
+      "name": "Furina",
+      "element": "Hydro",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/furina.json"
+    },
+    "10000090": {
+      "name": "Chevreuse",
+      "element": "Pyro",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/chevreuse.json"
+    },
+    "10000091": {
+      "name": "Navia",
+      "element": "Geo",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/navia.json"
+    },
+    "10000092": {
+      "name": "Gaming",
+      "element": "Pyro",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/gaming.json"
+    },
+    "10000093": {
+      "name": "Xianyun",
+      "element": "Anemo",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/xianyun.json"
+    },
+    "10000094": {
+      "name": "Chiori",
+      "element": "Geo",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/chiori.json"
+    },
+    "10000095": {
+      "name": "Sigewinne",
+      "element": "Hydro",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/sigewinne.json"
+    },
+    "10000096": {
+      "name": "Arlecchino",
+      "element": "Pyro",
+      "nation": "Snezhnaya",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/arlecchino.json"
+    },
+    "10000097": {
+      "name": "Sethos",
+      "element": "Electro",
+      "nation": "Sumeru",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/sethos.json"
+    },
+    "10000098": {
+      "name": "Clorinde",
+      "element": "Electro",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/clorinde.json"
+    },
+    "10000099": {
+      "name": "Emilie",
+      "element": "Dendro",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/emilie.json"
+    },
+    "10000100": {
+      "name": "Kachina",
+      "element": "Geo",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/kachina.json"
+    },
+    "10000101": {
+      "name": "Kinich",
+      "element": "Dendro",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/kinich.json"
+    },
+    "10000102": {
+      "name": "Mualani",
+      "element": "Hydro",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/mualani.json"
+    },
+    "10000103": {
+      "name": "Xilonen",
+      "element": "Geo",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/xilonen.json"
+    },
+    "10000104": {
+      "name": "Chasca",
+      "element": "Anemo",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/chasca.json"
+    },
+    "10000105": {
+      "name": "Ororon",
+      "element": "Electro",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/ororon.json"
+    },
+    "10000106": {
+      "name": "Mavuika",
+      "element": "Pyro",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/mavuika.json"
+    },
+    "10000107": {
+      "name": "Citlali",
+      "element": "Cryo",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/citlali.json"
+    },
+    "10000108": {
+      "name": "Lan Yan",
+      "element": "Anemo",
+      "nation": "Liyue",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/lanyan.json"
+    },
+    "10000109": {
+      "name": "Yumemizuki Mizuki",
+      "element": "Anemo",
+      "nation": "Inazuma",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/yumemizukimizuki.json"
+    },
+    "10000110": {
+      "name": "Iansan",
+      "element": "Electro",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/iansan.json"
+    },
+    "10000111": {
+      "name": "Varesa",
+      "element": "Electro",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/varesa.json"
+    },
+    "10000112": {
+      "name": "Escoffier",
+      "element": "Cryo",
+      "nation": "Fontaine",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/escoffier.json"
+    },
+    "10000113": {
+      "name": "Ifa",
+      "element": "Anemo",
+      "nation": "Natlan",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/ifa.json"
+    },
+    "10000114": {
+      "name": "Skirk",
+      "element": "Cryo",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/skirk.json"
+    },
+    "10000115": {
+      "name": "Dahlia",
+      "element": "Hydro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/dahlia.json"
+    },
+    "10000116": {
+      "name": "Ineffa",
+      "element": "Electro",
+      "nation": "Nod-Krai",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/ineffa.json"
+    },
+    "10000117": {
+      "name": "Manekin",
+      "element": "None",
+      "nation": "",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/manekin.json"
+    },
+    "10000118": {
+      "name": "Manekina",
+      "element": "None",
+      "nation": "",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/manekina.json"
+    },
+    "10000119": {
+      "name": "Lauma",
+      "element": "Dendro",
+      "nation": "Nod-Krai",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/lauma.json"
+    },
+    "10000120": {
+      "name": "Flins",
+      "element": "Electro",
+      "nation": "Nod-Krai",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/flins.json"
+    },
+    "10000121": {
+      "name": "Aino",
+      "element": "Hydro",
+      "nation": "Nod-Krai",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/aino.json"
+    },
+    "10000122": {
+      "name": "Nefer",
+      "element": "Dendro",
+      "nation": "Nod-Krai",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/nefer.json"
+    },
+    "10000123": {
+      "name": "Durin",
+      "element": "Pyro",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/durin.json"
+    },
+    "10000124": {
+      "name": "Jahoda",
+      "element": "Anemo",
+      "nation": "Nod-Krai",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/jahoda.json"
+    },
+    "10000125": {
+      "name": "Columbina",
+      "element": "Hydro",
+      "nation": "Nod-Krai",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/columbina.json"
+    },
+    "10000126": {
+      "name": "Zibai",
+      "element": "Geo",
+      "nation": "Liyue",
+      "sourceUrl": "https://github.com/theBowja/genshin-db/blob/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/zibai.json",
+      "nationSourceUrl": "https://gi.gachabase.net/characters/10000126/zibai/release/6.6.0/45197951?lang=en",
+      "sideIconName": "UI_AvatarIcon_Side_Zibai",
+      "portraitIconName": "UI_AvatarIcon_Zibai",
+      "splashIconName": "UI_Gacha_AvatarImg_Zibai"
+    },
+    "10000127": {
+      "name": "Illuga",
+      "element": "Geo",
+      "nation": "Nod-Krai",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/illuga.json"
+    },
+    "10000128": {
+      "name": "Varka",
+      "element": "Anemo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/varka.json"
+    },
+    "10000129": {
+      "name": "Lohen",
+      "element": "Cryo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/lohen.json"
+    },
+    "10000130": {
+      "name": "Linnea",
+      "element": "Geo",
+      "nation": "Nod-Krai",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/linnea.json"
+    },
+    "10000131": {
+      "name": "Nicole",
+      "element": "Pyro",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/nicole.json"
+    },
+    "10000132": {
+      "name": "Prune",
+      "element": "Anemo",
+      "nation": "Mondstadt",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/prune.json"
+    },
+    "10000133": {
+      "name": "Sandrone",
+      "element": "Cryo",
+      "nation": "Snezhnaya",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/sandrone.json"
+    },
+    "10000136": {
+      "name": "Mitya",
+      "element": "Electro",
+      "nation": "Snezhnaya",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/mitya.json"
+    },
+    "10000137": {
+      "name": "Valeriy",
+      "element": "Electro",
+      "nation": "Snezhnaya",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/valeriy.json"
+    },
+    "10000140": {
+      "name": "Vodyanitsa",
+      "element": "Hydro",
+      "nation": "Snezhnaya",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/vodyanitsa.json"
+    },
+    "10000143": {
+      "name": "Vesna",
+      "element": "Anemo",
+      "nation": "Snezhnaya",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/vesna.json"
+    },
+    "10000148": {
+      "name": "Alyosha",
+      "element": "Electro",
+      "nation": "Snezhnaya",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/alyosha.json"
+    },
+    "10000150": {
+      "name": "Odette",
+      "element": "Cryo",
+      "nation": "Snezhnaya",
+      "sourceUrl": "https://raw.githubusercontent.com/theBowja/genshin-db/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/English/characters/odette.json"
+    }
+  }
+}

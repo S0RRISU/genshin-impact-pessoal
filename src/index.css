@@ -1,0 +1,15 @@
+@import 'tailwindcss';
+
+:root {
+  font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  color: #f2f5ff;
+  background: #07152f;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  font-smooth: always;
+}
+
+* { box-sizing: border-box; }
+html { min-width: 350px; min-height: 100%; }
+body { margin: 0; min-width: 350px; min-height: 100vh; }
+button { font: inherit; }
