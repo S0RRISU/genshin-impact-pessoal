@@ -18,6 +18,8 @@ import { connectBridge, syncHoyolabAccount } from './services/bridgeService'
 import type { BridgeAccount, HoyolabSyncResult } from './services/bridgeService'
 import { AccountWorkspaceManager } from './components/AccountWorkspaceManager'
 import { WishImportPreviewDialog } from './components/WishImportPreviewDialog'
+import { BuildHistory } from './components/BuildHistory'
+import { useBuildHistory } from './hooks/useBuildHistory'
 import { buildWishImportPreview } from './data/wishImportPreview'
 import type { WishImportPreview } from './data/wishImportPreview'
 import { getWishSectionMessage } from './data/wishPresentation'
@@ -93,6 +95,7 @@ function App() {
   const pendingSection = useRef<Section | null>(null)
   const results = useMemo(() => navigation.filter(({ label }) => label.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))), [search])
   const activeUid = workspace.activeUid
+  const buildHistory = useBuildHistory(activeUid)
   const activeData: UidAccountData | undefined = activeUid ? workspace.dataByUid[activeUid] : undefined
   const akashaCache = activeData?.akasha
   const enkaAccount = activeData?.enka ?? [...importedAccounts].reverse().find((account) => account.provenance.source === 'enka' && account.uid === activeUid)
@@ -375,6 +378,7 @@ function App() {
       })
       setImportedAccounts((current) => upsertImportedAccount(current, preview.account))
       setEnkaQueryState({ status: 'connected', data: preview, provenance: preview.account.provenance })
+      buildHistory.capture(preview.account, preview.fetchedAt)
       return { status: 'success', uid: targetUid }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Consulta Enka falhou.'
@@ -434,7 +438,7 @@ function App() {
         {section === 'Visão Geral' ? (
           <Overview accountState={accountState} characters={characters} selectedCharacter={selectedCharacter} onSelectCharacter={setSelectedCharacterId} wishState={wishState} onImport={openImport} onUpdateAll={updateAll} updating={updatingSources} workspace={workspace} onRetrySource={retrySource} hoyolab={activeData?.hoyolab} akashaCache={akashaCache} />
         ) : section === 'Personagens' ? (
-          <CharacterSheet accountState={accountState} characters={characters} selectedCharacter={selectedCharacter} onSelectCharacter={setSelectedCharacterId} akashaCache={akashaCache} />
+          <CharacterSheet accountState={accountState} characters={characters} selectedCharacter={selectedCharacter} onSelectCharacter={setSelectedCharacterId} akashaCache={akashaCache} buildHistory={buildHistory.forCharacter(selectedCharacter?.id)} buildHistoryError={buildHistory.storageError} />
         ) : section === 'Configurações' ? (
           <ConnectionsSettings uid={uid} onUidChange={setUid} queryState={enkaQueryState} onQuery={queryEnka} onImportPreview={importEnkaPreview} syncHistory={syncHistory.filter((entry) => !activeUid || entry.uid === activeUid)} importedAccounts={importedAccounts} wishState={wishState}
             workspace={workspace} bridgeState={bridgeState} updating={updatingSources} onAddGameAccount={addGameProfile} onSelectGameAccount={selectGameProfile} onUpdateGameAccount={(targetUid, patch) => setWorkspace((current) => updateGameAccount(current, targetUid, patch))} onRemoveGameAccount={removeGameProfile} onConnectBridge={checkBridge} onAssociateHoyolab={associateHoyolab} onExportWorkspace={exportWorkspace} onImportWorkspace={importWorkspaceBackup} />
@@ -580,9 +584,9 @@ function AbyssPanel({ data, characters }: { data?: UidAccountData['hoyolab']; ch
   </article>
 }
 
-function CharacterSheet({ accountState, characters, selectedCharacter, onSelectCharacter, akashaCache }: {
+function CharacterSheet({ accountState, characters, selectedCharacter, onSelectCharacter, akashaCache, buildHistory, buildHistoryError }: {
   accountState: DataState<ImportedAccount>; characters: ImportedAccountCharacter[]; selectedCharacter: ImportedAccountCharacter | null
-  onSelectCharacter: (id: string) => void; akashaCache?: AkashaCacheRecord
+  onSelectCharacter: (id: string) => void; akashaCache?: AkashaCacheRecord; buildHistory: import('./data/buildHistory').BuildSnapshot[]; buildHistoryError: boolean
 }) {
   const weapon = selectedCharacter?.weapon
   const artifacts = [...(selectedCharacter?.artifacts ?? [])].sort((a, b) => artifactSlotOrder(a.slot) - artifactSlotOrder(b.slot)).slice(0, 5)
@@ -635,6 +639,7 @@ function CharacterSheet({ accountState, characters, selectedCharacter, onSelectC
         <div className="sheet-set-summary"><span>CONJUNTOS</span>{activeSets.length ? activeSets.map(([name, count]) => <b key={name}>{count >= 4 ? '4p' : '2p'} · {name}</b>) : <small>{artifacts.length ? 'Nenhum bônus de conjunto confirmado' : 'Aguardando artefatos'}</small>}</div>
         <AkashaCharacterSummary cache={akashaCache} character={selectedCharacter} />
       </section>
+      <BuildHistory snapshots={buildHistory} storageError={buildHistoryError} />
     </div> : <div className="sheet-empty-state"><span>◇</span><h2>{accountState.status === 'loading' ? 'Buscando personagens' : 'Nenhum personagem selecionado'}</h2><p>{accountState.status === 'error' ? accountState.message : characters.length ? 'Selecione um personagem no carrossel.' : 'Importe um showcase Enka para exibir uma ficha com dados reais.'}</p></div>}
   </div>
 }
