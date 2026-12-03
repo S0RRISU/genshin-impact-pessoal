@@ -9,11 +9,14 @@ test('prioriza retrato remoto existente e oferece somente retratos locais verifi
   assert.equal(getLocalCharacterAvatar('99999999'), undefined)
 })
 
-test('falha de imagem permite fallback elemental e elemento desconhecido fica neutro', () => {
+test('ícones elementais existem para exibição própria, sem serem retratos substitutos', async () => {
   assert.equal(imageSourceIsAvailable('/avatar.png', undefined), true)
   assert.equal(imageSourceIsAvailable('/avatar.png', '/avatar.png'), false)
   assert.equal(getElementAvatarAsset('Water'), '/assets/elements/hydro.png')
   assert.equal(existsSync(`public${getElementAvatarAsset('Water')}`), true)
   assert.equal(getElementAvatarAsset('unknown'), undefined)
+  const avatar = await import('node:fs/promises').then(({ readFile }) => readFile(new URL('../src/components/CharacterAvatar.tsx', import.meta.url), 'utf8'))
+  assert.doesNotMatch(avatar, /getElementAvatarAsset/)
+  assert.match(avatar, /character-avatar-neutral/)
 })
 

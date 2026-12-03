@@ -1,5 +1,5 @@
 import type { ImportedAccount, Provenance, WishArchive } from './accountData'
-import { isAkashaCacheRecord } from './akashaData.ts'
+import { normalizeAkashaCacheRecord } from './akashaData.ts'
 import type { AkashaCacheRecord } from './akashaData'
 
 export const WORKSPACE_STORAGE_KEY = 'sorrisu:workspace:v2'
@@ -103,7 +103,12 @@ export function parseWorkspace(serialized: string | null): AccountWorkspace | un
     const dataByUid = Object.fromEntries(Object.entries(parsed.dataByUid).filter(([uid, value]) => /^\d{6,12}$/.test(uid) && isRecord(value))) as Record<string, UidAccountData>
     // A malformed optional Akasha cache must not invalidate otherwise valid account imports.
     for (const [uid, data] of Object.entries(dataByUid)) {
-      if (data.akasha && (!isAkashaCacheRecord(data.akasha) || data.akasha.uid !== uid)) {
+      if (data.akasha) {
+        const normalized = normalizeAkashaCacheRecord(data.akasha)
+        if (normalized && normalized.uid === uid) {
+          dataByUid[uid] = { ...data, akasha: normalized }
+          continue
+        }
         const preserved = { ...data }
         delete preserved.akasha
         dataByUid[uid] = preserved
@@ -124,7 +129,7 @@ function uidDataMatches(uid: string, data: UidAccountData): boolean {
   if (data.enka?.uid && data.enka.uid !== uid) return false
   if (data.wishes?.uid && data.wishes.uid !== uid) return false
   if (data.hoyolab?.provenance.uid && data.hoyolab.provenance.uid !== uid) return false
-  if (data.akasha && (!isAkashaCacheRecord(data.akasha) || data.akasha.uid !== uid)) return false
+  if (data.akasha && (normalizeAkashaCacheRecord(data.akasha)?.uid !== uid)) return false
   return true
 }
 
@@ -269,6 +274,11 @@ export function saveAkashaCache(workspace: AccountWorkspace, uid: string, cache:
     ...workspace,
     dataByUid: { ...workspace.dataByUid, [uid]: { ...workspace.dataByUid[uid], akasha: cache } },
   }
+}
+
+/** Ignores delayed results from a UID that stopped being active while its request was in flight. */
+export function saveAkashaCacheForActiveUid(workspace: AccountWorkspace, activeUid: string | undefined, uid: string, cache: AkashaCacheRecord): AccountWorkspace {
+  return activeUid === uid ? saveAkashaCache(workspace, uid, cache) : workspace
 }
 
 export function mergeWishArchives(existing: WishArchive | undefined, incoming: WishArchive, uid: string): WishArchive {

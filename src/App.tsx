@@ -3,10 +3,11 @@ import type { AnimationEvent as ReactAnimationEvent, ChangeEvent, CSSProperties,
 import type { DataState, ImportedAccount, ImportedAccountCharacter, WishArchive } from './data/accountData'
 import type { AkashaCacheRecord } from './data/akashaData'
 import { parseImportedAccounts, upsertImportedAccount } from './data/accountPersistence'
-import { addGameAccount, createWorkspaceBackup, emptyWorkspace, LEGACY_ACCOUNT_STORAGE_KEY, LEGACY_HISTORY_STORAGE_KEY, mergeWorkspaceBackup, migrateLegacyWorkspace, parseWorkspace, parseWorkspaceBackup, recordSourceState, removeGameAccount, saveAkashaCache, saveEnkaData, saveHoyolabData, saveWishes, selectActiveUid, updateGameAccount, WORKSPACE_STORAGE_KEY } from './data/accountWorkspace'
+import { addGameAccount, createWorkspaceBackup, emptyWorkspace, LEGACY_ACCOUNT_STORAGE_KEY, LEGACY_HISTORY_STORAGE_KEY, mergeWorkspaceBackup, migrateLegacyWorkspace, parseWorkspace, parseWorkspaceBackup, recordSourceState, removeGameAccount, saveAkashaCacheForActiveUid, saveEnkaData, saveHoyolabData, saveWishes, selectActiveUid, updateGameAccount, WORKSPACE_STORAGE_KEY } from './data/accountWorkspace'
 import type { AccountWorkspace, GameRegion, SourceName, UidAccountData } from './data/accountWorkspace'
 import { getCharacterAssets, getElementColors, getRegionBackground, getRegionalOverlay, getTeyvatBackground } from './data/themeConfig'
 import { formatAttribute, resolveSelectedCharacter } from './data/overviewPresentation'
+import { characterGalleryOrigin } from './data/characterGallery'
 import { formatExploration, getCurrentAbyss, mergeAccountCharacters, normalizeExplorations } from './data/accountPresentation'
 import type { AbyssSeason, CharacterCatalogEntry, ExplorationEntry } from './data/accountPresentation'
 import { parseWishArchive } from './data/uigf'
@@ -18,21 +19,26 @@ import { connectBridge, syncHoyolabAccount } from './services/bridgeService'
 import type { BridgeAccount, HoyolabSyncResult } from './services/bridgeService'
 import { AccountWorkspaceManager } from './components/AccountWorkspaceManager'
 import { WishImportPreviewDialog } from './components/WishImportPreviewDialog'
-import { BuildHistory } from './components/BuildHistory'
+import { AppShell } from './components/AppShell'
+import type { AppSection } from './components/AppShell'
+import { TeyvatNexusHome } from './components/TeyvatNexusHome'
+import { CharactersGallery } from './components/CharactersGallery'
+import { CharacterDetailSheet } from './components/CharacterDetailSheet'
+import { ContextualToolLauncher } from './components/ContextualToolLauncher'
 import { useBuildHistory } from './hooks/useBuildHistory'
 import { buildWishImportPreview } from './data/wishImportPreview'
 import type { WishImportPreview } from './data/wishImportPreview'
 import { getWishSectionMessage } from './data/wishPresentation'
-import { findCharacterRankings, queryAkasha, visibleAkashaSnapshot } from './services/akashaService'
+import { akashaFetchStatusLabel, akashaProfileUrl, findCharacterRankings, queryAkasha, visibleAkashaSnapshot } from './services/akashaService'
 import type { BridgeUiState } from './components/AccountWorkspaceManager'
 import './App.css'
 
-type Section = 'Visão Geral' | 'Personagens' | 'Artefatos' | 'Armas' | 'Rankings' | 'Desejos' | 'Histórico' | 'Configurações'
+type Section = AppSection
 const navigation: { label: Section; icon: string }[] = [
-  { label: 'Visão Geral', icon: '✧' }, { label: 'Personagens', icon: '♙' },
-  { label: 'Artefatos', icon: '❖' }, { label: 'Armas', icon: '⚔' },
-  { label: 'Rankings', icon: '♜' }, { label: 'Desejos', icon: '✦' },
-  { label: 'Histórico', icon: '◷' }, { label: 'Configurações', icon: '⚙' },
+  { label: 'Visão Geral', icon: '⌂' }, { label: 'Personagens', icon: '♙' },
+  { label: 'Armas', icon: '⚔' }, { label: 'Artefatos', icon: '❖' }, { label: 'Rankings', icon: '♜' },
+  { label: 'Desejos', icon: '✧' }, { label: 'Histórico', icon: '◷' }, { label: 'Exploração', icon: '⌖' },
+  { label: 'Equipe', icon: '♧' }, { label: 'Central de Ferramentas', icon: '✣' }, { label: 'Minha Jornada', icon: '➤' }, { label: 'Configurações', icon: '⚙' },
 ]
 
 const statLabels: Record<string, string> = {
@@ -86,10 +92,13 @@ function App() {
   const [wishImportPreview, setWishImportPreview] = useState<WishImportPreview | null>(null)
   const [search, setSearch] = useState('')
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null)
+  const [characterPageMode, setCharacterPageMode] = useState<'gallery' | 'detail'>('gallery')
+  const [characterPageOrigin, setCharacterPageOrigin] = useState<'Visão Geral' | 'Personagens'>('Personagens')
   const [toast, setToast] = useState('')
   const [bridgeState, setBridgeState] = useState<BridgeUiState>({ status: 'disconnected' })
   const [updatingSources, setUpdatingSources] = useState(false)
   const [akashaBusyUid, setAkashaBusyUid] = useState<string>()
+  const akashaRequest = useRef<{ uid: string; controller: AbortController } | undefined>(undefined)
   const updateLock = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const pendingSection = useRef<Section | null>(null)
@@ -116,11 +125,24 @@ function App() {
   const selectedCharacter = resolveSelectedCharacter(characters, selectedCharacterId)
 
   useEffect(() => {
+    const request = akashaRequest.current
+    if (request && request.uid !== activeUid) request.controller.abort()
+    return () => {
+      const pending = akashaRequest.current
+      if (pending && pending.uid === activeUid) pending.controller.abort()
+    }
+  }, [activeUid])
+
+  useEffect(() => {
     const archive = activeData?.wishes
     setWishState(archive ? archive.records.length ? { status: 'connected', data: archive, provenance: archive.provenance } : { status: 'empty' } : { status: 'disconnected' })
   }, [activeUid, activeData?.wishes])
 
-  function navigateToSection(target: Section) {
+  function navigateToSection(target: Section, preserveCharacterPage = false) {
+    if (!preserveCharacterPage) {
+      setCharacterPageMode('gallery')
+      if (target === 'Personagens') setCharacterPageOrigin('Personagens')
+    }
     if (target === section && routePhase === 'idle') return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       pendingSection.current = null
@@ -130,6 +152,25 @@ function App() {
     }
     pendingSection.current = target
     setRoutePhase('exiting')
+  }
+
+  function openSelectedCharacter() {
+    if (!selectedCharacter) return navigateToSection('Personagens')
+    setSelectedCharacterId(selectedCharacter.id)
+    setCharacterPageOrigin('Visão Geral')
+    setCharacterPageMode('detail')
+    navigateToSection('Personagens', true)
+  }
+
+  function openCharacterFromGallery(id: string) {
+    setSelectedCharacterId(id)
+    setCharacterPageOrigin('Personagens')
+    setCharacterPageMode('detail')
+  }
+
+  function closeCharacterDetail() {
+    setCharacterPageMode('gallery')
+    if (characterPageOrigin === 'Visão Geral') navigateToSection('Visão Geral')
   }
 
   function finishRouteExit(event: ReactTransitionEvent<HTMLDivElement>) {
@@ -163,6 +204,7 @@ function App() {
     if (!workspace.activeUid) return
     setUid(workspace.activeUid)
     setSelectedCharacterId(null)
+    setCharacterPageMode('gallery')
   }, [workspace.activeUid])
 
   useEffect(() => {
@@ -332,11 +374,20 @@ function App() {
   function updateAkasha() {
     const targetUid = activeUid
     if (!targetUid || akashaBusyUid === targetUid) return
+    akashaRequest.current?.controller.abort()
+    const controller = new AbortController()
+    akashaRequest.current = { uid: targetUid, controller }
     setAkashaBusyUid(targetUid)
-    void queryAkasha(targetUid, { cached: workspace.dataByUid[targetUid]?.akasha, force: true })
-      .then((result) => setWorkspace((current) => saveAkashaCache(current, targetUid, result)))
+    void queryAkasha(targetUid, { cached: workspace.dataByUid[targetUid]?.akasha, force: true, signal: controller.signal })
+      .then((result) => {
+        if (!result || controller.signal.aborted) return
+        setWorkspace((current) => saveAkashaCacheForActiveUid(current, current.activeUid, targetUid, result))
+      })
       .catch(() => { /* Akasha errors stay isolated from other data sources. */ })
-      .finally(() => setAkashaBusyUid((current) => current === targetUid ? undefined : current))
+      .finally(() => {
+        if (akashaRequest.current?.controller === controller) akashaRequest.current = undefined
+        setAkashaBusyUid((current) => current === targetUid ? undefined : current)
+      })
   }
 
   async function importWorkspaceBackup(file: File) {
@@ -432,22 +483,23 @@ function App() {
     <main className="app-shell">
       <GlobalRegionBackground character={selectedCharacter} />
       <div className="ambient ambient-one" aria-hidden="true" /><div className="ambient ambient-two" aria-hidden="true" />
-      <Header section={section} onNavigate={navigateToSection} search={search} onSearch={setSearch} results={results} onSelectResult={(target) => { navigateToSection(target); setSearch('') }} accountState={accountState} />
+      <AppShell section={section} onNavigate={navigateToSection} header={<Header section={section} onNavigate={navigateToSection} search={search} onSearch={setSearch} results={results} onSelectResult={(target) => { navigateToSection(target); setSearch('') }} accountState={accountState} accounts={workspace.accounts} activeUid={activeUid} onSelectUid={selectGameProfile} />}>
       <input ref={fileInput} className="visually-hidden" type="file" accept=".json,application/json" onChange={importWishFile} aria-label="Importar arquivo UIGF ou Paimon.moe de desejos" />
       <div className={`app-view${routePhase === 'exiting' ? ' is-exiting' : routePhase === 'entering' ? ' is-entering' : ''}`} onTransitionEnd={finishRouteExit} onAnimationEnd={finishRouteEntry}>
         {section === 'Visão Geral' ? (
-          <Overview accountState={accountState} characters={characters} selectedCharacter={selectedCharacter} onSelectCharacter={setSelectedCharacterId} wishState={wishState} onImport={openImport} onUpdateAll={updateAll} updating={updatingSources} workspace={workspace} onRetrySource={retrySource} hoyolab={activeData?.hoyolab} akashaCache={akashaCache} />
+          <><TeyvatNexusHome accountState={accountState} characters={characters} selectedCharacter={selectedCharacter} onSelectCharacter={setSelectedCharacterId} onOpenCharacter={openSelectedCharacter} onOpenWishes={() => navigateToSection('Desejos')} onOpenExploration={() => navigateToSection('Exploração')} onOpenRankings={() => navigateToSection('Rankings')} onImportWishes={openImport} onUpdateAll={updateAll} updating={updatingSources} workspace={workspace} hoyolab={activeData?.hoyolab} wishState={wishState} /><SourceUpdateStatus workspace={workspace} onRetry={retrySource} busy={updatingSources} /></>
         ) : section === 'Personagens' ? (
-          <CharacterSheet accountState={accountState} characters={characters} selectedCharacter={selectedCharacter} onSelectCharacter={setSelectedCharacterId} akashaCache={akashaCache} buildHistory={buildHistory.forCharacter(selectedCharacter?.id)} buildHistoryError={buildHistory.storageError} />
+          characterPageMode === 'detail' && selectedCharacter ? <CharacterDetailSheet characters={characters} character={selectedCharacter} uid={activeUid} onSelectCharacter={setSelectedCharacterId} onBack={closeCharacterDetail} backLabel={characterPageOrigin === 'Visão Geral' ? 'Visão Geral' : 'Galeria de personagens'} snapshots={buildHistory.forCharacter(selectedCharacter.id)} historyError={buildHistory.storageError} akashaCache={akashaCache} /> : <CharactersGallery characters={characters} accountState={accountState} selectedId={selectedCharacter?.id} onOpenCharacter={openCharacterFromGallery} />
         ) : section === 'Configurações' ? (
           <ConnectionsSettings uid={uid} onUidChange={setUid} queryState={enkaQueryState} onQuery={queryEnka} onImportPreview={importEnkaPreview} syncHistory={syncHistory.filter((entry) => !activeUid || entry.uid === activeUid)} importedAccounts={importedAccounts} wishState={wishState}
             workspace={workspace} bridgeState={bridgeState} updating={updatingSources} onAddGameAccount={addGameProfile} onSelectGameAccount={selectGameProfile} onUpdateGameAccount={(targetUid, patch) => setWorkspace((current) => updateGameAccount(current, targetUid, patch))} onRemoveGameAccount={removeGameProfile} onConnectBridge={checkBridge} onAssociateHoyolab={associateHoyolab} onExportWorkspace={exportWorkspace} onImportWorkspace={importWorkspaceBackup} />
         ) : (
-          <SectionPage section={section} accountState={accountState} wishState={wishState} onImport={openImport} akashaCache={akashaCache} activeUid={activeUid} characters={characters} onUpdateAkasha={updateAkasha} akashaLoading={akashaBusyUid === activeUid} />
+          <SectionPage section={section} accountState={accountState} wishState={wishState} onImport={openImport} akashaCache={akashaCache} activeUid={activeUid} characters={characters} onUpdateAkasha={updateAkasha} akashaLoading={akashaBusyUid === activeUid} hoyolab={activeData?.hoyolab} />
         )}
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}
       {wishImportPreview && <WishImportPreviewDialog preview={wishImportPreview} onCancel={cancelWishImport} onConfirm={confirmWishImport} />}
+      </AppShell>
     </main>
   )
 }
@@ -463,35 +515,26 @@ function GlobalRegionBackground({ character }: { character: ImportedAccountChara
   </div>
 }
 
-function Brand() {
-  return <div className="brand-lockup" aria-label="SORRISU — Genshin Archive"><div className="brand-mark" aria-hidden="true">✧</div><div className="brand-word">SORRISU<span>Genshin Archive</span></div></div>
-}
-
-function Header({ section, onNavigate, search, onSearch, results, onSelectResult, accountState }: {
+function Header({ section, search, onSearch, results, onSelectResult, accountState, accounts, activeUid, onSelectUid, onNavigate }: {
   section: Section; onNavigate: (section: Section) => void; search: string; onSearch: (value: string) => void
   results: typeof navigation; onSelectResult: (section: Section) => void; accountState: DataState<ImportedAccount>
+  accounts: AccountWorkspace['accounts']; activeUid?: string; onSelectUid: (uid: string) => void
 }) {
   const accountLabel = accountState.status === 'connected' || accountState.status === 'partial'
     ? accountState.data.provenance.source === 'enka' ? 'SHOWCASE ENKA IMPORTADO' : accountState.data.provenance.sourceLabel.toUpperCase()
     : accountState.status === 'loading' ? 'CONSULTA EM ANDAMENTO' : accountState.status === 'error' ? 'ERRO NA CONSULTA' : accountState.status === 'empty' ? 'SEM DADOS' : 'ENKA NÃO IMPORTADO'
-  const localProfile = accountState.status === 'connected' || accountState.status === 'partial'
-    ? `Enka · UID ${accountState.data.uid ?? 'indisponível'}`
-    : 'Nenhum showcase importado'
   return (
     <header className="topbar">
-      <Brand />
-      <nav className="top-navigation" aria-label="Navegação principal">
-        {navigation.map((item) => <button type="button" key={item.label} className={section === item.label ? 'top-nav-item active' : 'top-nav-item'} onClick={() => onNavigate(item.label)}>{item.label}</button>)}
-      </nav>
-      <div className="search-wrap"><label className="search-box"><span aria-hidden="true">⌕</span><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Buscar no seu arquivo..." aria-label="Buscar seção" /><kbd>⌘ K</kbd></label>
+      <div className="nexus-header-context"><span className="nexus-header-eyebrow">TEYVAT NEXUS <i>·</i> GENSHIN ACCOUNT CENTER</span><b>{section}</b></div>
+      <div className="search-wrap"><label className="search-box"><span aria-hidden="true">⌕</span><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Buscar no seu arquivo..." aria-label="Buscar seção" /></label>
         {search && <div className="search-results">{results.length ? results.map((item) => <button key={item.label} type="button" onClick={() => onSelectResult(item.label)}><span>{item.icon}</span>{item.label}<small>Abrir seção</small></button>) : <div className="no-results">Nenhuma seção encontrada.</div>}</div>}
       </div>
-      <div className="topbar-actions"><span className="connection-status"><i />{accountLabel}</span><span className="profile-avatar" aria-label="Perfil local" /><span className="profile-copy"><b>Perfil local</b><small>{localProfile}</small></span></div>
+      <div className="topbar-actions"><span className="connection-status"><i />{accountLabel}</span><label className="nexus-account-picker"><span className="visually-hidden">Conta ativa</span><select value={activeUid ?? ''} onChange={(event) => event.target.value && onSelectUid(event.target.value)} aria-label="Selecionar conta ativa"><option value="">Minha Conta</option>{accounts.map((account) => <option value={account.uid} key={account.uid}>{account.nickname} · {account.region ?? 'Região indisponível'}</option>)}</select></label><button type="button" className="nexus-header-settings" onClick={() => onNavigate('Configurações')} aria-label="Abrir configurações">⚙</button></div>
     </header>
   )
 }
 
-function Overview({ accountState, characters, selectedCharacter, onSelectCharacter, wishState, onImport, onUpdateAll, updating, workspace, onRetrySource, hoyolab, akashaCache }: {
+export function LegacyOverview({ accountState, characters, selectedCharacter, onSelectCharacter, wishState, onImport, onUpdateAll, updating, workspace, onRetrySource, hoyolab, akashaCache }: {
   accountState: DataState<ImportedAccount>; characters: ImportedAccountCharacter[]; selectedCharacter: ImportedAccountCharacter | null
   onSelectCharacter: (id: string) => void; wishState: DataState<WishArchive>; onImport: () => void
   onUpdateAll: () => void; updating: boolean; workspace: AccountWorkspace; onRetrySource: (source: SourceName) => void; hoyolab?: UidAccountData['hoyolab']; akashaCache?: AkashaCacheRecord
@@ -584,92 +627,9 @@ function AbyssPanel({ data, characters }: { data?: UidAccountData['hoyolab']; ch
   </article>
 }
 
-function CharacterSheet({ accountState, characters, selectedCharacter, onSelectCharacter, akashaCache, buildHistory, buildHistoryError }: {
-  accountState: DataState<ImportedAccount>; characters: ImportedAccountCharacter[]; selectedCharacter: ImportedAccountCharacter | null
-  onSelectCharacter: (id: string) => void; akashaCache?: AkashaCacheRecord; buildHistory: import('./data/buildHistory').BuildSnapshot[]; buildHistoryError: boolean
-}) {
-  const weapon = selectedCharacter?.weapon
-  const artifacts = [...(selectedCharacter?.artifacts ?? [])].sort((a, b) => artifactSlotOrder(a.slot) - artifactSlotOrder(b.slot)).slice(0, 5)
-  const sets = new Map<string, number>()
-  artifacts.forEach((artifact) => { if (artifact.setName) sets.set(artifact.setName, (sets.get(artifact.setName) ?? 0) + 1) })
-  const activeSets = [...sets].filter(([, count]) => count >= 2)
-  const personalStats = selectedCharacter?.stats ? Object.entries(selectedCharacter.stats).filter(([key, value]) => key in statLabels && Number.isFinite(value)) : []
-
-  return <div className="page-content character-sheet character-sheet-page">
-    <div className="page-heading"><div><div className="eyebrow gold-text">ARQUIVO PESSOAL · TEYVAT</div><h1>Ficha de <em>Personagem</em></h1><p>Equipamentos e atributos preservam os valores recebidos da fonte.</p></div></div>
-    <CharacterCarousel characters={characters} selected={selectedCharacter} onSelect={onSelectCharacter} />
-    {selectedCharacter ? <div className="character-sheet-grid" key={selectedCharacter.id}>
-      <section className="sheet-stage-zone" aria-label={`Personagem ${selectedCharacter.name}`}>
-        <CharacterShowcase state={accountState} character={selectedCharacter} className="sheet-character-stage" />
-        <div className="sheet-progression-status">
-          <span><b>Constelações</b><small>Indisponíveis nesta fonte</small></span>
-          <span><b>Talentos</b><small>Níveis não fornecidos</small></span>
-          {selectedCharacter.provenance.sourceLabel && <span><b>Origem</b><small>{selectedCharacter.provenance.sourceLabel}</small></span>}
-        </div>
-      </section>
-
-      <section className="sheet-equipment-zone" aria-label="Arma e atributos">
-        <div className="sheet-weapon-block">
-          <div className="sheet-section-label">ARMA EQUIPADA</div>
-          {weapon ? <div className="sheet-weapon">
-            <div className="sheet-weapon-icon"><AssetImage src={weapon.iconUrl} alt={weapon.name} title={weapon.iconSource} fallback={<span>Ícone pendente</span>} /></div>
-            <div className="sheet-weapon-copy"><h2>{weapon.name}</h2><DataTooltip label={`Dados importados da arma ${weapon.name}`}><span>Arma: {weapon.name}</span>{weapon.level != null && <span>Nível recebido: {String(weapon.level)}</span>}{weapon.refinement != null && <span>Refino recebido: {String(weapon.refinement)}</span>}{weapon.baseAttack != null && <span>ATQ Básico recebido: {String(weapon.baseAttack)}</span>}<span>Origem: {weapon.provenance.sourceLabel}</span>{weapon.provenance.importedAt && <span>Importado em: {weapon.provenance.importedAt}</span>}{weapon.provenance.externalId && <span>ID externo: {weapon.provenance.externalId}</span>}</DataTooltip>
-              <div className="sheet-weapon-meta">{weapon.level != null && <span>Nv. {weapon.level}</span>}{weapon.refinement != null && <span>R{weapon.refinement}</span>}{weapon.baseAttack != null && <span>ATQ Básico {formatAttribute('attack', weapon.baseAttack)}</span>}</div>
-              {weapon.level == null && weapon.refinement == null && weapon.baseAttack == null && <small>Dados adicionais não fornecidos</small>}
-            </div>
-          </div> : <div className="sheet-muted-state">Arma não importada</div>}
-        </div>
-        <div className="sheet-stats-block"><div className="sheet-section-heading"><span className="sheet-section-label">ATRIBUTOS PRINCIPAIS</span><span>FONTE · {selectedCharacter.provenance.sourceLabel}</span></div>
-          {personalStats.length ? <div className="sheet-stat-list">{personalStats.map(([key, value]) => <div className="sheet-stat-row" key={key}><span className="sheet-stat-mark" aria-hidden="true" /><span>{statLabels[key]}</span><b>{formatAttribute(key, value)}</b><DataTooltip label={`Detalhes de ${statLabels[key]}`}><span>Valor importado: {String(value)}</span><span>Origem: {selectedCharacter.provenance.sourceLabel}</span>{selectedCharacter.provenance.importedAt && <span>Importado em: {selectedCharacter.provenance.importedAt}</span>}</DataTooltip></div>)}</div> : <div className="sheet-muted-state">Atributos não fornecidos</div>}
-        </div>
-      </section>
-
-      <section className="sheet-artifacts-zone" aria-label="Artefatos e análise">
-        <div className="sheet-artifacts-heading"><div><div className="sheet-section-label">BUILD EQUIPADA</div><h2>Artefatos <span>{artifacts.length}/5</span></h2></div><span className="sheet-analytics-pill">Nota pessoal · Não calculada</span></div>
-        {artifacts.length ? <div className="sheet-artifact-list">{artifacts.map((artifact) => {
-          const rate = artifact.substats?.find((stat) => isCritRateName(stat.name))?.value
-          const damage = artifact.substats?.find((stat) => isCritDamageName(stat.name))?.value
-          const cv = rate !== undefined && damage !== undefined ? rate * 2 + damage : undefined
-          return <article className="sheet-artifact" key={artifact.id}>
-            <div className="sheet-artifact-top"><div className="sheet-artifact-icon"><AssetImage src={artifact.iconUrl} alt={artifact.name} title={artifact.iconSource} fallback={<span>Asset pendente</span>} /></div><div className="sheet-artifact-main"><b>{artifact.slot ? artifactSlotName(artifact.slot) : artifact.name}</b><strong>{artifact.mainStat ? `${artifact.mainStat.name} · ${formatArtifactStat(artifact.mainStat.name, artifact.mainStat.value)}` : 'Atributo principal indisponível'}</strong></div><span className="sheet-artifact-level">{artifact.level != null ? `+${artifact.level}` : 'Nv. —'}</span></div>
-            <div className="sheet-artifact-substats">{(artifact.substats ?? []).slice(0, 4).map((stat, index) => <span key={`${stat.name}-${index}`}>{stat.name}<b>{formatArtifactStat(stat.name, stat.value)}</b></span>)}{!(artifact.substats?.length) && <small>Subatributos não fornecidos</small>}</div>
-            <div className="sheet-artifact-footer"><span>{artifact.setName ?? 'Conjunto não identificado'}</span><b>CV {cv !== undefined ? formatCV(cv) : '—'}</b><DataTooltip label={`Dados importados de ${artifact.name}`}><span>Peça: {artifact.name}</span>{artifact.mainStat && <span>Atributo principal recebido: {artifact.mainStat.name} · {String(artifact.mainStat.value)}</span>}{(artifact.substats ?? []).map((stat, index) => <span key={`${stat.name}-${index}`}>Subatributo recebido: {stat.name} · {String(stat.value)}</span>)}<span>CV: {cv !== undefined ? `2 × ${String(rate)} + ${String(damage)} = ${String(cv)}` : 'Indisponível · Taxa Crítica e Dano Crítico precisam estar presentes'}</span><span>Origem: {artifact.provenance.sourceLabel}</span>{artifact.provenance.importedAt && <span>Importado em: {artifact.provenance.importedAt}</span>}{artifact.provenance.externalId && <span>ID externo: {artifact.provenance.externalId}</span>}</DataTooltip></div>
-          </article>
-        })}</div> : <div className="sheet-muted-state">Nenhum artefato importado</div>}
-        <div className="sheet-set-summary"><span>CONJUNTOS</span>{activeSets.length ? activeSets.map(([name, count]) => <b key={name}>{count >= 4 ? '4p' : '2p'} · {name}</b>) : <small>{artifacts.length ? 'Nenhum bônus de conjunto confirmado' : 'Aguardando artefatos'}</small>}</div>
-        <AkashaCharacterSummary cache={akashaCache} character={selectedCharacter} />
-      </section>
-      <BuildHistory snapshots={buildHistory} storageError={buildHistoryError} />
-    </div> : <div className="sheet-empty-state"><span>◇</span><h2>{accountState.status === 'loading' ? 'Buscando personagens' : 'Nenhum personagem selecionado'}</h2><p>{accountState.status === 'error' ? accountState.message : characters.length ? 'Selecione um personagem no carrossel.' : 'Importe um showcase Enka para exibir uma ficha com dados reais.'}</p></div>}
-  </div>
-}
-
-function artifactSlotOrder(slot?: string): number {
-  return ({ EQUIP_BRACER: 0, EQUIP_NECKLACE: 1, EQUIP_SHOES: 2, EQUIP_RING: 3, EQUIP_DRESS: 4 } as Record<string, number>)[slot ?? ''] ?? 99
-}
-
-function artifactSlotName(slot: string): string {
-  return ({ EQUIP_BRACER: 'Flor da Vida', EQUIP_NECKLACE: 'Pluma da Morte', EQUIP_SHOES: 'Areias do Tempo', EQUIP_RING: 'Cálice de Eonothem', EQUIP_DRESS: 'Tiara de Logos' } as Record<string, string>)[slot] ?? 'Artefato'
-}
-
-function isCritRateName(name: string): boolean { return /taxa cr[ií]tica|critical rate|FIGHT_PROP_CRITICAL(?:$|_)/i.test(name) && !/HURT/i.test(name) }
-function isCritDamageName(name: string): boolean { return /dano cr[ií]tico|critical damage|FIGHT_PROP_CRITICAL_HURT/i.test(name) }
-
-function DataTooltip({ label, children }: { label: string; children: ReactNode }) {
-  return <details className="data-tooltip"><summary aria-label={label} title={label}>i</summary><div className="data-tooltip-content" role="tooltip">{children}</div></details>
-}
-
-function formatArtifactStat(name: string, value: number): string {
-  const percent = /%|taxa cr[ií]tica|dano cr[ií]tico|recarga de energia|b[oô]nus (hydro|pyro|electro|cryo|anemo|geo|dendro)|FIGHT_PROP_(CRITICAL|CRITICAL_HURT|CHARGE|.*_ADD_HURT)/i.test(name)
-  const formatted = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: percent ? 1 : Number.isInteger(value) ? 0 : 2 }).format(value)
-  return percent && !name.includes('%') ? `${formatted}%` : formatted
-}
-
-function formatCV(value: number): string { return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value) }
-
 function CharacterCarousel({ characters, selected, onSelect }: { characters: ImportedAccountCharacter[]; selected: ImportedAccountCharacter | null; onSelect: (id: string) => void }) {
   return <div className="character-strip" aria-label="Carrossel de personagens">
-    {characters.length ? <><div className="carousel-items">{characters.map((character) => <button key={character.id} className={`character-token ${selected?.id === character.id ? 'selected' : ''}`} type="button" onClick={() => onSelect(character.id)} aria-pressed={selected?.id === character.id}><span className="token-art"><CharacterAvatar src={getCharacterAssets(character).characterAvatar} characterId={character.id} element={character.element} name={character.name} title={character.assetSources?.avatar} /></span><span className="token-name">{character.name}</span><small>{Number.isFinite(character.level) ? `NV. ${character.level}` : 'NÍVEL INDISPONÍVEL'}</small><small className={character.hasDetailedBuild ? 'character-source-enka' : 'character-source-hoyolab'}>{character.hasDetailedBuild ? 'BUILD ENKA' : 'BASE HOYOLAB'}</small></button>)}</div><span className="strip-caption">{characters.length} PERSONAGENS DA CONTA</span></> : <div className="carousel-empty"><span className="empty-orbit" aria-hidden="true">◇</span><div><b>Nenhum personagem disponível</b><small>Conecte uma fonte de conta para preencher o carrossel.</small></div></div>}
+    {characters.length ? <><div className="carousel-items">{characters.map((character) => { const origin = characterGalleryOrigin(character); return <button key={character.id} className={`character-token ${selected?.id === character.id ? 'selected' : ''}`} type="button" onClick={() => onSelect(character.id)} aria-pressed={selected?.id === character.id}><span className="token-art"><CharacterAvatar src={getCharacterAssets(character).characterAvatar} characterId={character.id} element={character.element} name={character.name} title={character.assetSources?.avatar} /></span><span className="token-name">{character.name}</span><small>{Number.isFinite(character.level) ? `NV. ${character.level}` : 'NÍVEL INDISPONÍVEL'}</small><small className={origin === 'enka-build' ? 'character-source-enka' : 'character-source-hoyolab'}>{origin === 'enka-build' ? 'BUILD ENKA' : origin === 'hoyolab-base' ? 'BASE HOYOLAB' : origin === 'enka-showcase' ? 'SHOWCASE ENKA' : 'ORIGEM INDISPONÍVEL'}</small></button>})}</div><span className="strip-caption">{characters.length} PERSONAGENS DA CONTA</span></> : <div className="carousel-empty"><span className="empty-orbit" aria-hidden="true">◇</span><div><b>Nenhum personagem disponível</b><small>Conecte uma fonte de conta para preencher o carrossel.</small></div></div>}
   </div>
 }
 
@@ -777,37 +737,96 @@ function formatAkashaTime(value?: string): string {
 }
 
 function akashaFailureLabel(cache: AkashaCacheRecord): string {
-  if (cache.status === 'temporarily_unavailable') return cache.httpStatus ? `Akasha temporariamente indisponível · HTTP ${cache.httpStatus}` : 'Akasha temporariamente indisponível · tempo limite'
-  if (cache.status === 'error') return cache.httpStatus ? `Falha na consulta Akasha · HTTP ${cache.httpStatus}` : 'Falha na consulta Akasha'
-  return ''
+  return akashaFetchStatusLabel(cache.fetchStatus, cache.httpStatus)
+}
+
+function akashaFailureTitle(cache: AkashaCacheRecord): string {
+  switch (cache.fetchStatus) {
+    case 'blocked_403': return 'Acesso recusado pelo Akasha (HTTP 403)'
+    case 'rate_limited_429': return 'Limite de requisições do Akasha (HTTP 429)'
+    case 'service_unavailable_5xx': return `Akasha indisponível${cache.httpStatus ? ` (HTTP ${cache.httpStatus})` : ''}`
+    case 'network_error': return 'Não foi possível conectar ao Akasha'
+    case 'timeout': return 'A consulta ao Akasha excedeu o tempo limite'
+    case 'invalid_payload': return 'O Akasha retornou uma resposta inválida'
+    case 'http_error': return `Falha HTTP na consulta Akasha${cache.httpStatus ? ` (HTTP ${cache.httpStatus})` : ''}`
+    default: return akashaFailureLabel(cache)
+  }
+}
+
+function akashaFailureDescription(cache: AkashaCacheRecord, hasSnapshot: boolean): string {
+  if (cache.fetchStatus === 'network_error') {
+    return hasSnapshot
+      ? 'A consulta encontrou uma falha de rede. O último ranking válido foi preservado e está marcado como desatualizado.'
+      : 'A consulta encontrou uma falha de rede. Nenhum ranking válido está disponível para este UID.'
+  }
+  const retained = hasSnapshot ? ' O último ranking válido foi preservado e está marcado como desatualizado.' : ' Nenhum ranking válido está disponível para este UID.'
+  switch (cache.fetchStatus) {
+    case 'blocked_403': return `O serviço recusou esta consulta.${retained}`
+    case 'rate_limited_429': return `O serviço limitou esta consulta. Tente novamente mais tarde.${retained}`
+    case 'service_unavailable_5xx': return `O serviço Akasha não conseguiu concluir a consulta.${retained}`
+    case 'timeout': return `A consulta excedeu o tempo limite.${retained}`
+    case 'invalid_payload': return `A resposta não corresponde ao formato JSON esperado.${retained}`
+    case 'http_error': return `O serviço respondeu com um erro HTTP${cache.httpStatus ? ` ${cache.httpStatus}` : ''}.${retained}`
+    default: return cache.message ?? 'A consulta não foi concluída.'
+  }
 }
 
 function AkashaCharacterSummary({ cache, character }: { cache?: AkashaCacheRecord; character: ImportedAccountCharacter | null }) {
   const { snapshot, stale } = visibleAkashaSnapshot(cache)
   const rankings = findCharacterRankings(cache, character?.id)
+  const failed = cache && cache.fetchStatus !== 'success'
   return <div className="akasha-character-summary" aria-label="Classificação Akasha">
-    <div className="akasha-summary-heading"><b>Akasha System</b>{stale && <span className="akasha-stale-badge">ÚLTIMO SNAPSHOT</span>}</div>
-    {cache && (cache.status === 'temporarily_unavailable' || cache.status === 'error') && <p className="akasha-source-message" role="status">{akashaFailureLabel(cache)}{cache.message && !cache.httpStatus ? ` · ${cache.message}` : ''}</p>}
-    {!snapshot ? <p className="akasha-muted">{cache ? akashaFailureLabel(cache) || 'Nenhum cálculo validado nesta consulta.' : 'Consulta ainda não realizada. Consulte manualmente na aba Rankings.'}</p> : rankings.length ? rankings.map((ranking) => <div className="akasha-character-result" key={`${ranking.characterId}-${ranking.leaderboard}-${ranking.variant ?? ''}`}>
+    <div className="akasha-summary-heading"><b>Akasha System</b>{stale && <span className="akasha-stale-badge">DADOS ANTERIORES</span>}</div>
+    {failed && <p className="akasha-source-message" role="status">{akashaFailureLabel(cache)}{cache.message ? ` · ${cache.message}` : ''}</p>}
+    {!snapshot ? <p className="akasha-muted">{cache ? failed ? akashaFailureLabel(cache) : 'Nenhum resultado válido foi retornado.' : 'Consulta ainda não realizada. Consulte manualmente na aba Rankings.'}</p> : rankings.length ? rankings.map((ranking) => <div className="akasha-character-result" key={`${ranking.characterId}-${ranking.leaderboard}-${ranking.variant ?? ''}`}>
       <span>{ranking.leaderboard}{ranking.variant ? ` · ${ranking.variant}` : ''}</span>
       {ranking.ranking !== undefined && ranking.outOf !== undefined && <b>Posição {ranking.ranking.toLocaleString('pt-BR')} / {ranking.outOf.toLocaleString('pt-BR')}</b>}
       {ranking.topPercent !== undefined && <b>Top {new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(ranking.topPercent)}%</b>}
-    </div>) : <p className="akasha-muted">{stale ? 'O último snapshot válido não contém ranking para este personagem.' : 'Sem classificação registrada para este personagem nesta consulta válida.'}</p>}
+    </div>) : <p className="akasha-muted">{stale ? snapshot.status === 'unranked' ? 'O último resultado válido confirmou ausência de rankings; está desatualizado.' : 'O último snapshot válido não contém ranking para este personagem.' : 'Sem classificação registrada para este personagem nesta consulta válida.'}</p>}
     {snapshot && <small className="akasha-timestamp">{stale ? 'Última resposta válida' : 'Consultado'} · {formatAkashaTime(snapshot.fetchedAt)}</small>}
   </div>
 }
 
+function akashaAttemptSummary(cache: AkashaCacheRecord): string {
+  switch (cache.fetchStatus) {
+    case 'success': return 'Consulta concluída'
+    case 'blocked_403': return 'Acesso recusado · HTTP 403'
+    case 'rate_limited_429': return 'Limite de requisições · HTTP 429'
+    case 'service_unavailable_5xx': return `Serviço indisponível${cache.httpStatus ? ` · HTTP ${cache.httpStatus}` : ''}`
+    case 'network_error': return 'Falha de rede'
+    case 'timeout': return 'Tempo limite'
+    case 'invalid_payload': return 'Resposta inválida'
+    case 'http_error': return `Erro HTTP${cache.httpStatus ? ` · ${cache.httpStatus}` : ''}`
+  }
+}
+
 function AkashaRankingsPage({ cache, activeUid, characters, onRefresh, loading }: { cache?: AkashaCacheRecord; activeUid?: string; characters: ImportedAccountCharacter[]; onRefresh: () => void; loading: boolean }) {
-  const { snapshot, stale } = visibleAkashaSnapshot(cache)
+  const { snapshot, stale, dataState } = visibleAkashaSnapshot(cache)
+  const statusLabel = akashaFetchStatusLabel(loading ? 'loading' : cache?.fetchStatus ?? 'idle', cache?.httpStatus)
+  const failed = Boolean(cache && cache.fetchStatus !== 'success')
+  const profileUrl = akashaProfileUrl(activeUid)
   const characterById = new Map(characters.filter((character) => /^\d+$/.test(character.id)).map((character) => [Number(character.id), character]))
   return <div className="page-content rankings-page">
-    <div className="page-heading"><div><div className="eyebrow gold-text">SORRISU · FONTE EXTERNA OPCIONAL</div><h1>Rankings <em>Akasha</em></h1><p>Consulta pública independente; não altera dados Enka, HoYoLAB ou desejos.</p></div><button className="primary-button" type="button" onClick={onRefresh} disabled={!activeUid || loading}>{loading ? 'Consultando Akasha…' : 'Atualizar Akasha'}</button></div>
+    <div className="page-heading"><div><div className="eyebrow gold-text">TEYVAT NEXUS · FONTE EXTERNA OPCIONAL</div><h1>Rankings <em>Akasha</em></h1><p>Consulta pública independente; não altera dados Enka, HoYoLAB ou desejos.</p></div></div>
+    <div className="akasha-topbar">
+      <div className="akasha-query-meta" aria-label="Informações da consulta">
+        {activeUid && <span>UID ativo · {activeUid}</span>}
+        {cache?.lastAttemptAt && <span>Última tentativa: {formatAkashaTime(cache.lastAttemptAt)} · {akashaAttemptSummary(cache)}</span>}
+        {snapshot && <span>Última consulta válida: {formatAkashaTime(snapshot.fetchedAt)}</span>}
+        {!cache && activeUid && <span>{akashaFetchStatusLabel('idle')}</span>}
+      </div>
+      <div className="akasha-actions" aria-label="Ações do Akasha">
+        <button className="primary-button" type="button" onClick={onRefresh} disabled={!activeUid || loading}>{loading ? 'Consultando Akasha…' : 'Atualizar Akasha'}</button>
+        {profileUrl && <a className="akasha-profile-link" href={profileUrl} target="_blank" rel="noreferrer">Abrir perfil no Akasha.cv ↗</a>}
+      </div>
+    </div>
     {!activeUid && <article className="panel akasha-state-panel"><b>Selecione uma conta</b><p>O ranking é consultado por UID e armazenado separado para cada conta.</p></article>}
-    {activeUid && <div className="akasha-query-meta"><span>UID ativo · {activeUid}</span>{cache?.lastAttemptAt && <span>Última tentativa · {formatAkashaTime(cache.lastAttemptAt)}</span>}{snapshot && <span>Última resposta válida · {formatAkashaTime(snapshot.fetchedAt)}</span>}</div>}
-    {loading && <article className="panel akasha-state-panel" role="status"><b>Consultando a API pública do Akasha…</b><p>Esta consulta independente não participa do botão Atualizar Tudo.</p></article>}
-    {cache && (cache.status === 'temporarily_unavailable' || cache.status === 'error') && <article className="panel akasha-state-panel akasha-warning" role="status"><b>{akashaFailureLabel(cache)}</b><p>{cache.message ?? 'Os dados Enka, HoYoLAB e o histórico de desejos permanecem disponíveis.'}{snapshot ? ' O último snapshot válido foi preservado e aparece marcado como desatualizado.' : ' Nenhum resultado real está disponível para exibir.'}</p></article>}
-    {!cache && activeUid && !loading && <article className="panel akasha-state-panel"><b>Consulta ainda não realizada</b><p>Atualize manualmente para consultar a API pública. Rankings só serão exibidos após validar uma resposta real.</p></article>}
-    {snapshot?.status === 'unranked' && !stale && <article className="panel akasha-state-panel"><b>Consulta válida · sem classificações</b><p>O Akasha respondeu sem cálculos classificados para este perfil.</p></article>}
+    {loading && <article className="panel akasha-state-panel" role="status"><b>{statusLabel}</b><p>Esta consulta independente não participa do botão Atualizar Tudo.</p></article>}
+    {!cache && activeUid && !loading && <article className="panel akasha-state-panel"><b>{statusLabel}</b><p>Atualize manualmente para consultar a API pública. Rankings só serão exibidos após validar uma resposta real.</p></article>}
+    {cache && failed && !loading && <article className="panel akasha-state-panel akasha-warning" role="status"><b>{akashaFailureTitle(cache)}</b><p>{akashaFailureDescription(cache, Boolean(snapshot))}</p></article>}
+    {cache?.fetchStatus === 'success' && dataState === 'stale' && <article className="panel akasha-state-panel akasha-warning"><b>Dados anteriores disponíveis</b><p>A última resposta válida expirou. Rankings mantidos desde {formatAkashaTime(snapshot?.fetchedAt)}.</p></article>}
+    {cache?.fetchStatus === 'success' && dataState === 'empty_confirmed' && <article className="panel akasha-state-panel"><b>Consulta válida · nenhum ranking confirmado</b><p>O Akasha respondeu com dados válidos, sem classificações para este perfil.</p></article>}
+    {dataState === 'none' && cache?.fetchStatus === 'success' && !loading && <article className="panel akasha-state-panel"><b>Nenhum resultado disponível</b><p>A resposta válida não contém um snapshot para exibição.</p></article>}
     {snapshot?.rankings.length ? <div className="akasha-ranking-list">{snapshot.rankings.map((ranking) => {
       const character = characterById.get(ranking.characterId)
       const key = `${ranking.characterId}-${ranking.leaderboard}-${ranking.variant ?? ''}`
@@ -818,16 +837,24 @@ function AkashaRankingsPage({ cache, activeUid, characters, onRefresh, loading }
         {ranking.topPercent !== undefined ? <div className="akasha-ranking-top"><span>TOP % · API</span><b>{new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(ranking.topPercent)}%</b></div> : <div className="akasha-ranking-top"><span>TOP %</span><b>Não fornecido</b></div>}
       </article>
     })}</div> : null}
-    {snapshot && <small className="akasha-attribution">Fonte · Akasha.cv · consulta pública GET · {formatAkashaTime(snapshot.fetchedAt)}</small>}
+    {snapshot && <small className="akasha-attribution">Fonte · Akasha.cv · consulta pública GET · {formatAkashaTime(snapshot.fetchedAt)}{stale ? ' · dados anteriores' : ''}</small>}
   </div>
 }
 
-function SectionPage({ section, accountState, wishState, onImport, akashaCache, activeUid, characters, onUpdateAkasha, akashaLoading }: { section: Section; accountState: DataState<ImportedAccount>; wishState: DataState<WishArchive>; onImport: () => void; akashaCache?: AkashaCacheRecord; activeUid?: string; characters: ImportedAccountCharacter[]; onUpdateAkasha: () => void; akashaLoading: boolean }) {
+function SectionPage({ section, accountState, wishState, onImport, akashaCache, activeUid, characters, onUpdateAkasha, akashaLoading, hoyolab }: { section: Section; accountState: DataState<ImportedAccount>; wishState: DataState<WishArchive>; onImport: () => void; akashaCache?: AkashaCacheRecord; activeUid?: string; characters: ImportedAccountCharacter[]; onUpdateAkasha: () => void; akashaLoading: boolean; hoyolab?: UidAccountData['hoyolab'] }) {
   if (section === 'Desejos' || section === 'Histórico') return <WishesSectionPage state={wishState} onImport={onImport} title={section} />
   if (section === 'Rankings') return <AkashaRankingsPage cache={akashaCache} activeUid={activeUid} characters={characters} onRefresh={onUpdateAkasha} loading={akashaLoading} />
+  if (section === 'Central de Ferramentas') return <div className="page-content"><div className="page-heading"><div><div className="eyebrow gold-text">TEYVAT NEXUS · LINKS EXTERNOS</div><h1>Central de <em>Ferramentas</em></h1><p>Serviços comunitários abertos diretamente, sem compartilhar dados automaticamente.</p></div></div><ContextualToolLauncher /></div>
+  if (section === 'Exploração') return <div className="page-content"><div className="page-heading"><div><div className="eyebrow gold-text">TEYVAT NEXUS · HOYOLAB</div><h1>Exploração <em>e Abismo</em></h1><p>Dados recebidos da fonte HoYoLAB associada à conta ativa.</p></div></div><section className="journey-grid"><ExplorationPanel data={hoyolab} /><AbyssPanel data={hoyolab} characters={characters} /></section></div>
   const hasAccount = isAccountAvailable(accountState)
-  const message = hasAccount ? 'Os dados desta área dependem dos campos disponíveis na fonte importada.' : 'A conexão de conta HoYoLAB/Enka ainda não está configurada. Nenhum dado de perfil é presumido.'
-  return <div className="section-empty-wrap"><article className="panel section-empty"><div className="empty-symbol" aria-hidden="true">◇</div><div className="eyebrow gold-text">SORRISU · ARQUIVO PESSOAL</div><h1>{section}</h1><p>{message}</p></article></div>
+  const message = section === 'Equipe'
+    ? 'O construtor de equipes ainda não foi implementado. Nenhuma composição é presumida.'
+    : section === 'Minha Jornada'
+      ? 'Esta visualização da jornada ainda não foi implementada. O histórico de builds e as atividades disponíveis continuam acessíveis em suas páginas.'
+      : section === 'Armas' || section === 'Artefatos'
+        ? 'A visualização do inventário completo ainda não foi implementada. A ficha mantém os equipamentos realmente recebidos nas builds Enka.'
+        : hasAccount ? 'Os dados desta área dependem dos campos disponíveis na fonte importada.' : 'A conexão de conta HoYoLAB/Enka ainda não está configurada. Nenhum dado de perfil é presumido.'
+  return <div className="section-empty-wrap"><article className="panel section-empty"><div className="empty-symbol" aria-hidden="true">◇</div><div className="eyebrow gold-text">TEYVAT NEXUS · ARQUIVO PESSOAL</div><h1>{section}</h1><p>{message}</p></article></div>
 }
 
 function WishesSectionPage({ state, onImport, title }: { state: DataState<WishArchive>; onImport: () => void; title: string }) {
@@ -845,7 +872,7 @@ function WishesSectionPage({ state, onImport, title }: { state: DataState<WishAr
     return totals
   }, {} as Record<string, number>)
   return <div className="page-content wishes-page">
-    <div className="page-heading"><div><div className="eyebrow gold-text">SORRISU · ARQUIVO PESSOAL</div><h1>{title}</h1><p>Histórico local importado de UIGF ou Paimon.moe, separado por UID.</p></div>
+    <div className="page-heading"><div><div className="eyebrow gold-text">TEYVAT NEXUS · ARQUIVO PESSOAL</div><h1>{title}</h1><p>Histórico local importado de UIGF ou Paimon.moe, separado por UID.</p></div>
       <button className="primary-button" type="button" onClick={onImport} disabled={state.status === 'loading'}>＋ Importar arquivo</button></div>
     {state.status === 'loading' && <article className="panel wish-page-state" role="status"><b>{getWishSectionMessage(state)}</b><p>Ainda não houve gravação. A prévia será exibida antes da confirmação.</p></article>}
     {state.status === 'error' && <article className="panel wish-page-state wish-page-error" role="alert"><b>Não foi possível importar</b><p>{getWishSectionMessage(state)}</p></article>}
@@ -919,7 +946,7 @@ function ConnectionsSettings({ uid, onUidChange, queryState, onQuery, onImportPr
       <article className="panel integration-card">
         <PanelTitle icon="◉">Enka.Network · Showcase público</PanelTitle>
         <div className="integration-body">
-          <p>Use o UID público do jogo. O SORRISU não pede senha HoYoverse nem cookies.</p>
+          <p>Use o UID público do jogo. O TEYVAT NEXUS não pede senha HoYoverse nem cookies.</p>
           <form className="uid-form" onSubmit={(event) => { event.preventDefault(); onQuery() }}>
             <label htmlFor="enka-uid">UID Genshin Impact</label>
             <div><input id="enka-uid" value={uid} onChange={(event) => onUidChange(event.target.value.replace(/\D/g, '').slice(0, 9))} placeholder="9 dígitos" inputMode="numeric" autoComplete="off" maxLength={9} /><button className="primary-button" type="submit" disabled={queryState.status === 'loading' || uid.length !== 9}>{queryState.status === 'loading' ? 'Consultando…' : 'Consultar'}</button></div>

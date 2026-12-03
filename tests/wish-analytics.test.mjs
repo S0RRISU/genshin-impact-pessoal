@@ -8,6 +8,9 @@ function wish(id, { rarity = null, time = '2025-01-01 00:00:00', banner = 'chara
 
 test('traduz somente ID verificado e mantém IDs desconhecidos sem inferência', () => {
   assert.deepEqual(resolveWishItem(wish('weapon', { itemId: 'debate_club' })), { name: 'Pacifista', rarity: 3, itemType: 'weapon' })
+  assert.equal(resolveWishItem(wish('weapon', { itemId: '11302', name: 'Harbinger of Dawn' })).name, 'Prenúncio do Alvorecer')
+  assert.equal(resolveWishItem(wish('weapon', { itemId: '15304', name: 'Slingshot' })).name, 'Estilingue')
+  assert.equal(resolveWishItem(wish('weapon', { itemId: 'slingshot' })).name, 'Estilingue')
   assert.deepEqual(resolveWishItem(wish('weapon', { itemId: 'mystery_123' })), { name: 'mystery_123', rarity: null })
   assert.equal(resolveWishItem(wish('weapon', { itemId: '12305', rarity: 4 })).rarity, 4, 'raridade do registro prevalece sobre catálogo')
 })

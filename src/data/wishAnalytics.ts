@@ -2,11 +2,16 @@ import type { WishRecord } from './accountData'
 
 type VerifiedWishItem = { name: string; rarity: 3; itemType: 'weapon' }
 
-// Small, exact-ID catalog. Expand only from a verified catalog snapshot.
+// Exact item-ID catalog. Names are cross-checked against the local Enka pt locale catalog.
 const verifiedItems: Record<string, VerifiedWishItem> = {
   debate_club: { name: 'Pacifista', rarity: 3, itemType: 'weapon' },
   debateclub: { name: 'Pacifista', rarity: 3, itemType: 'weapon' },
   '12305': { name: 'Pacifista', rarity: 3, itemType: 'weapon' },
+  harbinger_of_dawn: { name: 'Prenúncio do Alvorecer', rarity: 3, itemType: 'weapon' },
+  harbingerofdawn: { name: 'Prenúncio do Alvorecer', rarity: 3, itemType: 'weapon' },
+  '11302': { name: 'Prenúncio do Alvorecer', rarity: 3, itemType: 'weapon' },
+  slingshot: { name: 'Estilingue', rarity: 3, itemType: 'weapon' },
+  '15304': { name: 'Estilingue', rarity: 3, itemType: 'weapon' },
 }
 
 export function resolveWishItem(record: WishRecord): { name: string; rarity: number | null; itemType?: string } {
@@ -14,8 +19,9 @@ export function resolveWishItem(record: WishRecord): { name: string; rarity: num
   const catalog = key ? verifiedItems[key] ?? verifiedItems[key.replaceAll('_', '')] : undefined
   const recordName = record.name && !/^id\s+/i.test(record.name) ? record.name : undefined
   const recordRarity = Number.isInteger(record.rarity) && record.rarity !== null ? record.rarity : undefined
+  const technicalName = !recordName || /^\d+$/.test(recordName) || /^id\s+/i.test(record.name)
   return {
-    name: recordName ?? catalog?.name ?? record.itemId ?? record.name ?? 'Item não identificado',
+    name: catalog?.name ?? (technicalName ? record.itemId ?? record.name : recordName) ?? 'Item não identificado',
     rarity: recordRarity ?? catalog?.rarity ?? null,
     ...(record.itemType ? { itemType: record.itemType } : catalog ? { itemType: catalog.itemType } : {}),
   }
