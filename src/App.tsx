@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { AnimationEvent as ReactAnimationEvent, ChangeEvent, CSSProperties, ReactNode, TransitionEvent as ReactTransitionEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { AnimationEvent as ReactAnimationEvent, ChangeEvent, CSSProperties, ReactNode, SetStateAction, TransitionEvent as ReactTransitionEvent } from 'react'
 import type { DataState, ImportedAccount, ImportedAccountCharacter, WishArchive } from './data/accountData'
 import type { AkashaCacheRecord } from './data/akashaData'
-import { parseImportedAccounts, upsertImportedAccount } from './data/accountPersistence'
-import { addGameAccount, createWorkspaceBackup, emptyWorkspace, LEGACY_ACCOUNT_STORAGE_KEY, LEGACY_HISTORY_STORAGE_KEY, mergeWorkspaceBackup, migrateLegacyWorkspace, parseWorkspace, parseWorkspaceBackup, recordSourceState, removeGameAccount, saveAkashaCache, saveAkashaCacheForActiveUid, saveEnkaData, saveHoyolabData, saveWishes, selectActiveUid, updateGameAccount, WORKSPACE_STORAGE_KEY } from './data/accountWorkspace'
+import { addGameAccount, emptyWorkspace, recordSourceState, removeGameAccount, saveAkashaCache, saveAkashaCacheForActiveUid, saveEnkaData, saveHoyolabData, saveWishes, selectActiveUid, updateGameAccount } from './data/accountWorkspace'
 import type { AccountWorkspace, GameRegion, SourceName, UidAccountData } from './data/accountWorkspace'
 import { getCharacterAssets, getElementColors, getRegionBackground, getRegionalOverlay, getTeyvatBackground } from './data/themeConfig'
 import { formatAttribute, resolveSelectedCharacter } from './data/overviewPresentation'
@@ -13,10 +12,8 @@ import type { AbyssSeason, CharacterCatalogEntry, ExplorationEntry } from './dat
 import { parseWishArchive } from './data/uigf'
 import { analyzeWishTracks, formatWishDate, formatWishType, resolveWishItem, sortWishHistory } from './data/wishAnalytics'
 import { imageSourceIsAvailable } from './data/avatarPresentation'
-import { fetchEnkaPreview, refreshImportedAccountMetadata } from './services/enkaService'
+import { fetchEnkaPreview } from './services/enkaService'
 import type { EnkaPreview } from './services/enkaService'
-import { connectBridge, syncHoyolabAccount } from './services/bridgeService'
-import type { BridgeAccount, HoyolabSyncResult } from './services/bridgeService'
 import { AccountWorkspaceManager } from './components/AccountWorkspaceManager'
 import { WishImportPreviewDialog } from './components/WishImportPreviewDialog'
 import { CloudAccountPanel } from './components/CloudAccountPanel'
@@ -29,18 +26,20 @@ import { CharactersGallery } from './components/CharactersGallery'
 import { CharacterDetailSheet } from './components/CharacterDetailSheet'
 import { ContextualToolLauncher } from './components/ContextualToolLauncher'
 import { useBuildHistory } from './hooks/useBuildHistory'
+import { useCloudHydration } from './hooks/useCloudHydration'
+import { persistEnkaSnapshotToSupabase } from './services/enkaCloudSyncService'
 import { buildWishImportPreview } from './data/wishImportPreview'
 import type { WishImportPreview } from './data/wishImportPreview'
 import { getWishSectionMessage } from './data/wishPresentation'
 import { akashaCalculationsUrl, akashaCompetitiveTier, akashaFetchStatusLabel, akashaProfileUrl, akashaTopOneProgress, akashaTopPercent, findCharacterRankings, importAkashaSnapshotFromJson, queryAkasha, sortAkashaRankings, visibleAkashaSnapshot } from './services/akashaService'
 import { persistAkashaSnapshotToSupabase } from './services/akashaImportPersistence'
+import { persistAkashaCacheRecord } from './services/akashaImportPersistence'
 import { fetchCharacterAssetMetadata } from './services/characterAssetCatalog'
 import { extractData2WishUrl } from './data/data2WishUrl'
 import { parseUigfSpreadsheet } from './data/uigfSpreadsheet'
 import { importWishUrlFromSupabaseFunction, loadWishArchiveFromSupabase, mergeCloudWishArchive, saveWishArchiveToSupabase } from './services/wishCloudService'
 import { WishImportSources } from './components/WishImportSources'
 import { useSupabaseAuth } from './hooks/useSupabaseAuth'
-import type { BridgeUiState } from './components/AccountWorkspaceManager'
 import './App.css'
 
 type Section = AppSection
@@ -73,29 +72,6 @@ const statLabels: Record<string, string> = {
   cryoBonus: 'Bônus Cryo', anemoBonus: 'Bônus Anemo', geoBonus: 'Bônus Geo', dendroBonus: 'Bônus Dendro',
 }
 
-type SyncHistoryEntry = { uid: string; at: string; outcome: 'consulted' | 'imported' | 'error'; characters?: number; message?: string }
-const ACCOUNT_STORAGE_KEY = 'sorrisu:imported-accounts:v1'
-const SYNC_STORAGE_KEY = 'sorrisu:sync-history:v1'
-
-function readImportedAccounts(): ImportedAccount[] {
-  try { return parseImportedAccounts(localStorage.getItem(ACCOUNT_STORAGE_KEY)) } catch { return [] }
-}
-
-function readSyncHistory(): SyncHistoryEntry[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(SYNC_STORAGE_KEY) ?? '[]')
-    return Array.isArray(value) ? value.filter((item): item is SyncHistoryEntry => isRecord(item) && typeof item.uid === 'string' && typeof item.at === 'string') : []
-  } catch { return [] }
-}
-
-function readWorkspace(): AccountWorkspace {
-  try {
-    const existing = parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY))
-    if (existing) return existing
-    return migrateLegacyWorkspace(localStorage.getItem(LEGACY_ACCOUNT_STORAGE_KEY), localStorage.getItem(LEGACY_HISTORY_STORAGE_KEY))
-  } catch { return emptyWorkspace() }
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -107,41 +83,84 @@ function isAccountAvailable(state: DataState<ImportedAccount>): state is Extract
 function App() {
   const [section, setSection] = useState<Section>(() => sectionFromHash(window.location.hash))
   const [routePhase, setRoutePhase] = useState<'idle' | 'exiting' | 'entering'>('idle')
-  const [importedAccounts, setImportedAccounts] = useState<ImportedAccount[]>(readImportedAccounts)
-  const [workspace, setWorkspace] = useState<AccountWorkspace>(readWorkspace)
+  const cloudAuth = useSupabaseAuth()
+  const cloudUserId = cloudAuth.user?.id
+  const [workspaceEntry, setWorkspaceEntry] = useState<{ userId?: string; workspace: AccountWorkspace }>({ workspace: emptyWorkspace() })
+  const workspaceUserId = workspaceEntry.userId
+  const emptyUserWorkspace = useMemo(() => emptyWorkspace(), [])
+  const workspace = workspaceUserId === cloudUserId ? workspaceEntry.workspace : emptyUserWorkspace
+  const setWorkspace = useCallback((update: SetStateAction<AccountWorkspace>) => {
+    if (!cloudUserId) return
+    setWorkspaceEntry((current) => {
+      const base = current.userId === cloudUserId ? current.workspace : emptyWorkspace()
+      return { userId: cloudUserId, workspace: typeof update === 'function' ? update(base) : update }
+    })
+  }, [cloudUserId])
   const workspaceRef = useRef(workspace)
-  workspaceRef.current = workspace
+  useEffect(() => {
+    workspaceRef.current = workspace
+  }, [workspace])
   const [characterCatalog, setCharacterCatalog] = useState<Record<string, CharacterCatalogEntry>>({})
-  const [enkaQueryState, setEnkaQueryState] = useState<DataState<EnkaPreview>>({ status: 'disconnected' })
-  const [uid, setUid] = useState(() => readWorkspace().activeUid ?? [...readImportedAccounts()].reverse().find((account) => account.provenance.source === 'enka')?.uid ?? '')
-  const [syncHistory, setSyncHistory] = useState<SyncHistoryEntry[]>(readSyncHistory)
-  const [wishState, setWishState] = useState<DataState<WishArchive>>({ status: 'disconnected' })
+  const [enkaQueryEntry, setEnkaQueryEntry] = useState<{ userId?: string; state: DataState<EnkaPreview> }>({ state: { status: 'disconnected' } })
+  const enkaQueryState = enkaQueryEntry.userId === cloudUserId ? enkaQueryEntry.state : { status: 'disconnected' as const }
+  const setEnkaQueryState = (state: DataState<EnkaPreview>) => setEnkaQueryEntry({ userId: cloudUserId, state })
+  const [wishStateEntry, setWishStateEntry] = useState<{ context: string; state: DataState<WishArchive> }>({ context: '', state: { status: 'disconnected' } })
+  const wishContext = `${cloudUserId ?? ''}:${workspace.activeUid ?? ''}`
+  const activeWishArchive = workspace.activeUid ? workspace.dataByUid[workspace.activeUid]?.wishes : undefined
+  const persistedWishState = useMemo<DataState<WishArchive>>(() => activeWishArchive
+    ? activeWishArchive.records.length ? { status: 'connected', data: activeWishArchive, provenance: activeWishArchive.provenance } : { status: 'empty' }
+    : { status: 'disconnected' }, [activeWishArchive])
+  const wishState = wishStateEntry.context === wishContext
+    && (wishStateEntry.state.status === 'loading' || wishStateEntry.state.status === 'error')
+    ? wishStateEntry.state
+    : persistedWishState
+  const setWishState = useCallback((update: SetStateAction<DataState<WishArchive>>) => {
+    setWishStateEntry((current) => {
+      const base = current.context === wishContext ? current.state : persistedWishState
+      return { context: wishContext, state: typeof update === 'function' ? update(base) : update }
+    })
+  }, [wishContext, persistedWishState])
   const [wishImportPreview, setWishImportPreview] = useState<WishImportPreview | null>(null)
   const [wishCloudNotice, setWishCloudNotice] = useState('')
   const [search, setSearch] = useState('')
-  const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null)
-  const [characterPageMode, setCharacterPageMode] = useState<'gallery' | 'detail'>('gallery')
+  const characterContext = `${cloudUserId ?? ''}:${workspace.activeUid ?? ''}`
+  const [characterSelection, setCharacterSelection] = useState<{ context: string; characterId: string | null; mode: 'gallery' | 'detail' }>({ context: '', characterId: null, mode: 'gallery' })
+  const selectedCharacterId = characterSelection.context === characterContext ? characterSelection.characterId : null
+  const characterPageMode = characterSelection.context === characterContext ? characterSelection.mode : 'gallery'
+  const setSelectedCharacterId = useCallback((characterId: string | null) => setCharacterSelection((current) => ({
+    context: characterContext,
+    characterId,
+    mode: current.context === characterContext ? current.mode : 'gallery',
+  })), [characterContext])
+  const setCharacterPageMode = useCallback((mode: 'gallery' | 'detail') => setCharacterSelection((current) => ({
+    context: characterContext,
+    characterId: current.context === characterContext ? current.characterId : null,
+    mode,
+  })), [characterContext])
   const [characterPageOrigin, setCharacterPageOrigin] = useState<'Visão Geral' | 'Personagens'>('Personagens')
   const [toast, setToast] = useState('')
-  const cloudAuth = useSupabaseAuth()
-  const [bridgeState, setBridgeState] = useState<BridgeUiState>({ status: 'disconnected' })
-  const [updatingSources, setUpdatingSources] = useState(false)
   const [akashaBusyUid, setAkashaBusyUid] = useState<string>()
   const akashaRequest = useRef<{ uid: string; controller: AbortController } | undefined>(undefined)
-  const updateLock = useRef(false)
+  const enkaAutoSync = useRef('')
+  const akashaAutoSync = useRef('')
   const fileInput = useRef<HTMLInputElement>(null)
   const requestedCharacterAssets = useRef(new Set<string>())
   const pendingSection = useRef<Section | null>(null)
   const results = useMemo(() => navigation.filter(({ label }) => label.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))), [search])
   const activeUid = workspace.activeUid
-  const cloudUserId = cloudAuth.user?.id
-  const buildHistory = useBuildHistory(activeUid)
+  const handleCloudHydration = useCallback((userId: string, cloudWorkspace: AccountWorkspace) => {
+    if (userId !== cloudUserId) return
+    setWorkspace(cloudWorkspace)
+  }, [cloudUserId, setWorkspace])
+  const cloudHydration = useCloudHydration(cloudUserId, handleCloudHydration)
+  const buildHistory = useBuildHistory(activeUid, cloudUserId)
+  const captureBuildHistory = buildHistory.capture
   const activeData: UidAccountData | undefined = activeUid ? workspace.dataByUid[activeUid] : undefined
   const akashaCache = activeData?.akasha
-  const enkaAccount = activeData?.enka ?? [...importedAccounts].reverse().find((account) => account.provenance.source === 'enka' && account.uid === activeUid)
+  const enkaAccount = activeData?.enka
   const hoyolabSnapshot = activeData?.hoyolab
   const accountRecord = workspace.accounts.find((account) => account.uid === activeUid)
-  const characters = useMemo(() => activeUid ? mergeAccountCharacters(hoyolabSnapshot?.data.characters, enkaAccount?.characters, activeUid, hoyolabSnapshot?.provenance, characterCatalog) : [], [activeUid, hoyolabSnapshot?.data.characters, hoyolabSnapshot?.provenance, enkaAccount?.characters, characterCatalog])
+  const characters = useMemo(() => activeUid ? mergeAccountCharacters(hoyolabSnapshot?.data.characters, enkaAccount?.characters, activeUid, hoyolabSnapshot?.provenance, characterCatalog) : [], [activeUid, hoyolabSnapshot?.data, hoyolabSnapshot?.provenance, enkaAccount, characterCatalog])
   const importedAccount = enkaAccount ?? (hoyolabSnapshot ? {
     uid: activeUid,
     nickname: accountRecord?.nickname,
@@ -156,28 +175,28 @@ function App() {
   const selectedCharacter = resolveSelectedCharacter(characters, selectedCharacterId)
 
   useEffect(() => {
+    enkaAutoSync.current = ''
+    akashaAutoSync.current = ''
+  }, [cloudUserId])
+
+  useEffect(() => {
     const request = akashaRequest.current
     if (request && request.uid !== activeUid) request.controller.abort()
     return () => {
       const pending = akashaRequest.current
       if (pending && pending.uid === activeUid) pending.controller.abort()
     }
-  }, [activeUid])
+  }, [activeUid, cloudUserId])
 
   useEffect(() => {
-    const archive = activeData?.wishes
-    setWishState(archive ? archive.records.length ? { status: 'connected', data: archive, provenance: archive.provenance } : { status: 'empty' } : { status: 'disconnected' })
-  }, [activeUid, activeData?.wishes])
-
-  useEffect(() => {
-    if (!activeUid || !cloudUserId || !supabase) return
+    if (!activeUid || !cloudUserId || workspaceUserId !== cloudUserId || !supabase) return
     let active = true
     const localArchive = workspaceRef.current.dataByUid[activeUid]?.wishes
     if (!localArchive?.records.length) setWishState({ status: 'loading' })
     void loadWishArchiveFromSupabase(activeUid).then((cloudArchive) => {
       if (!active || !cloudArchive) return
       setWorkspace((current) => saveWishes(current, activeUid, mergeCloudWishArchive(current.dataByUid[activeUid]?.wishes, cloudArchive, activeUid)))
-      setWishCloudNotice('Histórico Supabase carregado sob RLS e combinado com os dados locais deste UID.')
+      setWishCloudNotice('Histórico Supabase carregado sob RLS e combinado com os registros desta sessão.')
     }).catch((error: unknown) => {
       if (!active) return
       if (!localArchive?.records.length) setWishState({ status: 'disconnected' })
@@ -188,7 +207,7 @@ function App() {
     })
     return () => { active = false }
   // Key the read only to auth identity and active UID; local workspace writes must not trigger another cloud read.
-  }, [activeUid, cloudUserId])
+  }, [activeUid, cloudUserId, setWishState, setWorkspace, workspaceUserId])
 
 
   useEffect(() => {
@@ -204,7 +223,7 @@ function App() {
       window.removeEventListener('popstate', syncSectionFromUrl)
       window.removeEventListener('hashchange', syncSectionFromUrl)
     }
-  }, [])
+  }, [setCharacterPageMode])
 
   function navigateToSection(target: Section, preserveCharacterPage = false) {
     if (!preserveCharacterPage) {
@@ -257,10 +276,6 @@ function App() {
   function finishRouteEntry(event: ReactAnimationEvent<HTMLDivElement>) {
     if (event.target === event.currentTarget && event.animationName === 'sorrisu-route-enter') setRoutePhase('idle')
   }
-
-  useEffect(() => {
-    try { localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(workspace)) } catch { /* preserve memory state when browser storage is unavailable */ }
-  }, [workspace])
 
   useEffect(() => {
     let active = true
@@ -317,125 +332,84 @@ function App() {
     return () => { active = false; controller.abort() }
   }, [characterCatalog, characters])
 
-  useEffect(() => {
-    if (!workspace.activeUid) return
-    setUid(workspace.activeUid)
-    setSelectedCharacterId(null)
-    setCharacterPageMode('gallery')
-  }, [workspace.activeUid])
-
-  useEffect(() => {
-    let active = true
-    void Promise.resolve().then(async () => {
-      const savedAccounts = parseImportedAccounts(localStorage.getItem(ACCOUNT_STORAGE_KEY))
-      const updated = await Promise.all(savedAccounts.map((account) => account.provenance.source === 'enka' ? refreshImportedAccountMetadata(account) : account))
-      if (!active) return
-      setImportedAccounts((current) => {
-        const refreshedByUid = new Map(updated.filter((account) => account.uid).map((account) => [account.uid!, account]))
-        const next = current.map((account) => account.uid && refreshedByUid.has(account.uid) ? refreshedByUid.get(account.uid)! : account)
-        try { localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(next)) } catch { /* local storage can be disabled */ }
-        return next
-      })
-    }).catch(() => { /* keep the last locally saved view if static catalogs cannot be loaded */ })
-    return () => { active = false }
-  }, [])
-
-  function notify(message: string) {
+  const notify = useCallback((message: string) => {
     setToast(message)
     window.setTimeout(() => setToast(''), 3200)
-  }
+  }, [])
 
   function openImport() { fileInput.current?.click() }
 
-  function addSyncEntry(entry: SyncHistoryEntry) {
-    setSyncHistory((current) => {
-      const next = [entry, ...current].slice(0, 20)
-      try { localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(next)) } catch { /* local storage can be disabled */ }
-      return next
-    })
-  }
-
-  async function queryEnka(requestedUid = uid.trim()): Promise<EnkaPreview | undefined> {
+  async function queryEnka(requestedUid: string): Promise<EnkaPreview | undefined> {
     if (!/^\d{9}$/.test(requestedUid)) return undefined
-    setUid(requestedUid)
     setEnkaQueryState({ status: 'loading' })
     try {
       const preview = await fetchEnkaPreview(requestedUid)
       setEnkaQueryState({ status: 'connected', data: preview, provenance: preview.account.provenance })
-      addSyncEntry({ uid: requestedUid, at: new Date().toISOString(), outcome: 'consulted', characters: preview.account.characters.length })
       return preview
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao consultar o Enka.Network.'
       setEnkaQueryState({ status: 'error', message })
-      addSyncEntry({ uid: requestedUid, at: new Date().toISOString(), outcome: 'error', message })
       return undefined
     }
   }
 
   async function addGameProfile(input: { uid: string; region: GameRegion }) {
-    setUid(input.uid)
+    if (!supabase || !cloudUserId || workspaceUserId !== cloudUserId || !cloudAuth.session?.access_token) {
+      throw new Error('Entre na conta TEYVAT NEXUS antes de conectar um UID.')
+    }
     const preview = await queryEnka(input.uid)
     const at = new Date().toISOString()
     const nickname = preview?.account.nickname?.trim()
     const rank = preview?.account.adventureRank
+    const { data: authData, error: authError } = await supabase.auth.getUser()
+    if (authError || authData.user?.id !== cloudUserId) throw new Error('A sessão Supabase mudou. Entre novamente antes de conectar o UID.')
+    const { data: saved, error: readError } = await supabase.from('game_accounts')
+      .select('nickname,adventure_rank')
+      .eq('user_id', cloudUserId)
+      .eq('genshin_uid', input.uid)
+      .maybeSingle()
+    if (readError) throw new Error('Não foi possível verificar a conta de jogo na nuvem.')
+    const serverRegion = ({ America: 'os_usa', Europe: 'os_euro', Asia: 'os_asia', China: 'os_cht', TW_HK_MO: 'os_cht' } as Record<GameRegion, string>)[input.region]
+    const { data: savedAccount, error: accountError } = await supabase.from('game_accounts').upsert({
+      user_id: cloudUserId,
+      genshin_uid: input.uid,
+      server_region: serverRegion,
+      nickname: nickname || saved?.nickname || null,
+      adventure_rank: rank ?? saved?.adventure_rank ?? null,
+    }, { onConflict: 'user_id,genshin_uid' }).select('id').single()
+    if (accountError || !savedAccount) throw new Error('A conta de jogo não pôde ser salva no Supabase.')
+
+    try {
+      const { data: primarySaved, error: primaryError } = await supabase.rpc('set_primary_game_account', { p_game_account_id: savedAccount.id })
+      if (primaryError || !primarySaved) throw new Error('A conta principal não foi atualizada.')
+    } catch {
+      notify('UID salvo na nuvem, mas não foi possível definir a conta principal. Selecione-o novamente nas configurações.')
+    }
+
     setWorkspace((current) => {
       let next = current
       if (!next.accounts.some((item) => item.uid === input.uid)) {
-        next = addGameAccount(next, { uid: input.uid, region: input.region, ...(nickname ? { nickname } : {}), ...(rank !== undefined ? { adventureRank: rank } : {}) }, at)
+        next = addGameAccount(next, { uid: input.uid, region: input.region, ...(nickname ? { nickname } : {}), ...(rank !== undefined ? { adventureRank: rank } : {}) }, at, savedAccount.id)
       } else {
-        next = updateGameAccount(next, input.uid, { region: input.region })
+        next = updateGameAccount(next, input.uid, { region: input.region, ...(nickname ? { nickname } : {}), ...(rank !== undefined ? { adventureRank: rank } : {}) })
+        next = { ...next, accounts: next.accounts.map((account) => account.uid === input.uid ? { ...account, id: savedAccount.id } : account) }
       }
       next = selectActiveUid(next, input.uid)
-      if (preview) {
-        next = saveEnkaData(next, input.uid, preview.account, preview.fetchedAt)
-        next = updateGameAccount(next, input.uid, {
-          ...(nickname ? { nickname } : {}),
-          ...(rank !== undefined ? { adventureRank: rank } : {}),
-        })
-        if (!nickname) next = recordSourceState(next, input.uid, 'enka', 'pending', at, 'Enka nao informou um nickname valido; o nome permanece pendente ate uma fonte fornecer esse dado.')
-      } else {
-        next = recordSourceState(next, input.uid, 'enka', 'pending', at, 'Aguardando disponibilidade do perfil publico Enka para descobrir o nickname.')
-      }
-      return next
+      setSelectedCharacterId(null)
+      setCharacterPageMode('gallery')
+      return recordSourceState(next, input.uid, 'enka', preview ? 'success' : 'pending', preview?.fetchedAt ?? at, preview ? undefined : 'Aguardando disponibilidade do perfil público Enka.')
     })
     setSelectedCharacterId(null)
-
     if (preview) {
-      setImportedAccounts((current) => {
-        const next = upsertImportedAccount(current, preview.account)
-        try { localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(next)) } catch { /* local storage can be disabled */ }
-        return next
-      })
-      addSyncEntry({ uid: input.uid, at: preview.fetchedAt, outcome: 'imported', characters: preview.account.characters.length })
-    }
-
-    let cloudSynced = false
-    if (supabase) {
       try {
-        const { data: authData, error: authError } = await supabase.auth.getUser()
-        if (authError) throw authError
-        if (authData.user) {
-          const { data: saved, error: readError } = await supabase.from('game_accounts').select('nickname,adventure_rank').eq('user_id', authData.user.id).eq('genshin_uid', input.uid).maybeSingle()
-          if (readError) throw readError
-          const serverRegion = ({ America: 'os_usa', Europe: 'os_euro', Asia: 'os_asia', China: 'os_cht', TW_HK_MO: 'os_cht' } as Record<GameRegion, string>)[input.region]
-          const { error } = await supabase.from('game_accounts').upsert({
-            user_id: authData.user.id,
-            genshin_uid: input.uid,
-            server_region: serverRegion,
-            nickname: nickname || saved?.nickname || null,
-            adventure_rank: rank ?? saved?.adventure_rank ?? null,
-          }, { onConflict: 'user_id,genshin_uid' })
-          if (error) throw error
-          cloudSynced = true
-        }
+        if (!await persistEnkaSnapshotToSupabase(input.uid, preview)) throw new Error('Conta não encontrada no Supabase para salvar o showcase.')
+        setWorkspace((current) => saveEnkaData(current, input.uid, preview.account, preview.fetchedAt))
       } catch {
-        notify(`UID ${input.uid} salvo localmente. A conta Supabase nao foi atualizada; tente novamente quando a conexao estiver disponivel.`)
+        notify('UID conectado e salvo na nuvem, mas o showcase Enka não pôde ser sincronizado nesta tentativa.')
+        return
       }
     }
-    if (!cloudSynced && nickname) notify(`UID conectado: ${nickname}${rank !== undefined ? ` - AR ${rank}` : ''}. Dados locais atualizados.`)
-    else if (!cloudSynced && !preview) notify(`UID ${input.uid} salvo localmente. O nickname ficara pendente ate uma resposta valida do Enka.`)
-    else if (!cloudSynced && preview && !nickname) notify(`UID ${input.uid} salvo. Enka nao forneceu nickname; o campo permanece pendente.`)
-    else notify(`UID conectado${nickname ? `: ${nickname}` : ''}${rank !== undefined ? ` - AR ${rank}` : ''}. Conta local e Supabase atualizados.`)
+    notify(`UID conectado${nickname ? `: ${nickname}` : ''}${rank !== undefined ? ` - AR ${rank}` : ''}. Dados salvos no Supabase.`)
   }
 
   function prepareWishArchive(archive: WishArchive) {
@@ -527,153 +501,131 @@ function App() {
   async function confirmWishImport() {
     const preview = wishImportPreview
     if (!preview) return
+    if (!supabase || !cloudAuth.session?.access_token || !cloudUserId || workspaceUserId !== cloudUserId) {
+      setWishState({ status: 'error', message: 'Entre na conta TEYVAT NEXUS para salvar desejos no Supabase. Nenhum registro foi alterado.' })
+      return
+    }
     if (!workspace.accounts.some((account) => account.uid === preview.uid)) {
       setWishImportPreview(null)
       setWishState({ status: 'error', message: 'A conta associada à prévia não está mais cadastrada. Nenhum registro foi salvo.' })
       return
     }
     try {
+      const result = await saveWishArchiveToSupabase(preview.uid, preview.archive)
       const next = saveWishes(workspace, preview.uid, preview.archive)
-      setWorkspace(next)
       const saved = next.dataByUid[preview.uid]?.wishes
+      setWorkspace(next)
       if (preview.uid === activeUid && saved) setWishState(saved.records.length ? { status: 'connected', data: saved, provenance: saved.provenance } : { status: 'empty' })
       setWishImportPreview(null)
-      if (supabase && cloudAuth.session?.access_token) {
-        try {
-          const result = await saveWishArchiveToSupabase(preview.uid, preview.archive)
-          const incomplete = result.skipped ? ` ${result.skipped} registro(s) sem ID UIGF original permanecem somente locais.` : ''
-          setWishCloudNotice(`${result.added} novo(s) desejo(s) enviados à nuvem; ${result.existing} já existiam.${incomplete}`)
-          notify(`Importação local e Supabase concluída: ${result.added} desejos novos.`)
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'A gravação Supabase falhou.'
-          setWishCloudNotice(`${message} Os registros locais foram preservados.`)
-          notify('Desejos preservados localmente; a sincronização Supabase precisa de atenção.')
-        }
-      } else {
-        setWishCloudNotice('Desejos preservados localmente. Entre na conta TEYVAT NEXUS para sincronizar com o Supabase.')
-        notify(`${preview.addCount.toLocaleString('pt-BR')} novos desejos importados localmente; ${preview.existingCount.toLocaleString('pt-BR')} já existiam.`)
-      }
+      const skippedMessage = result.skipped ? ` ${result.skipped} registro(s) sem ID UIGF original não foram enviados.` : ''
+      setWishCloudNotice(`${result.added} novo(s) desejo(s) enviados à nuvem; ${result.existing} já existiam.${skippedMessage}`)
+      notify(`Importação sincronizada com o Supabase: ${result.added} desejos novos.`)
     } catch (error) {
-      setWishState({ status: 'error', message: error instanceof Error ? error.message : 'Não foi possível salvar os desejos.' })
+      const message = error instanceof Error ? error.message : 'Não foi possível salvar os desejos.'
+      setWishCloudNotice(message)
+      setWishState({ status: 'error', message })
     }
   }
 
   function selectGameProfile(selectedUid: string) {
-    setWorkspace((current) => selectActiveUid(current, selectedUid))
-    setSelectedCharacterId(null)
+    if (!supabase || !cloudUserId || workspaceUserId !== cloudUserId) {
+      notify('Entre na conta TEYVAT NEXUS para selecionar um perfil sincronizado.')
+      return
+    }
+    const account = workspace.accounts.find((item) => item.uid === selectedUid)
+    if (!account) return
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('set_primary_game_account', { p_game_account_id: account.id })
+        if (error || !data) {
+          notify('Não foi possível salvar o perfil principal no Supabase.')
+          return
+        }
+        setWorkspace((current) => selectActiveUid(current, selectedUid))
+        setSelectedCharacterId(null)
+        setCharacterPageMode('gallery')
+      } catch {
+        notify('Não foi possível salvar o perfil principal no Supabase.')
+      }
+    })()
   }
 
-  function removeGameProfile(targetUid: string) {
+  async function removeGameProfile(targetUid: string) {
     const account = workspace.accounts.find((item) => item.uid === targetUid)
-    if (!account || !window.confirm(`Remover ${account.nickname || 'Nickname pendente'} (UID ${targetUid}) da lista? Os dados importados serão mantidos no navegador como arquivo local recuperável.`)) return
+    if (!account || !window.confirm(`Excluir ${account.nickname || 'Nickname pendente'} (UID ${targetUid}) e os dados desta conta do Supabase? Esta ação não pode ser desfeita.`)) return
+    if (!supabase || !cloudUserId || workspaceUserId !== cloudUserId) {
+      notify('Entre na conta TEYVAT NEXUS para remover um perfil da nuvem.')
+      return
+    }
+    try {
+      const { error } = await supabase.from('game_accounts').delete().eq('id', account.id).eq('user_id', cloudUserId)
+      if (error) throw error
+    } catch {
+      notify('Não foi possível remover a conta do Supabase; nenhum dado da sessão foi alterado.')
+      return
+    }
+    const nextPrimary = workspace.activeUid === targetUid ? workspace.accounts.find((item) => item.uid !== targetUid) : undefined
+    if (nextPrimary) {
+      const { data, error } = await supabase.rpc('set_primary_game_account', { p_game_account_id: nextPrimary.id })
+      if (error || !data) notify('A conta foi removida, mas o próximo perfil não pôde ser marcado como principal.')
+    }
     setWorkspace((current) => removeGameAccount(current, targetUid))
     setSelectedCharacterId(null)
   }
 
-  async function checkBridge() {
-    setBridgeState({ status: 'loading' })
-    try {
-      const { accounts: bridgeAccounts } = await connectBridge()
-      setBridgeState({ status: 'connected', accounts: bridgeAccounts })
-    } catch (error) {
-      setBridgeState({ status: 'error', message: error instanceof Error ? error.message : 'Bridge indisponível.' })
-    }
-  }
-
-  function associateHoyolab(targetUid: string, accountKey: string) {
-    if (bridgeState.status !== 'connected') return
-    const bridgeAccount = bridgeState.accounts.find((account) => account.accountKey === accountKey)
-    const confirmed = bridgeAccount?.uids.some((item) => item.uid === targetUid)
-    if (!confirmed) { notify('O Bridge não confirmou essa associação de UID.'); return }
-    setWorkspace((current) => updateGameAccount(current, targetUid, { hoyolabAccountKey: accountKey }))
-    notify('Associação HoYoLAB confirmada pelo Local Bridge.')
-  }
-
-  function exportWorkspace() {
-    const backup = createWorkspaceBackup(workspace)
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `sorrisu-backup-${new Date().toISOString().slice(0, 10)}.json`
-    anchor.click()
-    URL.revokeObjectURL(url)
-  }
-
-  function updateAkashaForUid(targetUid: string, force = true) {
+  const updateAkashaForUid = useCallback((targetUid: string, force = true) => {
     if (!targetUid || akashaBusyUid === targetUid) return
     akashaRequest.current?.controller.abort()
     const controller = new AbortController()
     akashaRequest.current = { uid: targetUid, controller }
     setAkashaBusyUid(targetUid)
     void queryAkasha(targetUid, { cached: workspace.dataByUid[targetUid]?.akasha, force, signal: controller.signal })
-      .then((result) => {
+      .then(async (result) => {
         if (!result || controller.signal.aborted) return
+        if (!cloudAuth.user || !supabase) return
+        await persistAkashaCacheRecord(targetUid, result)
         setWorkspace((current) => force
           ? saveAkashaCacheForActiveUid(current, current.activeUid, targetUid, result)
           : saveAkashaCache(current, targetUid, result))
       })
-      .catch(() => { /* Akasha errors stay isolated from other data sources. */ })
+      .catch((error: unknown) => notify(error instanceof Error ? error.message : 'A consulta Akasha não pôde ser sincronizada.'))
       .finally(() => {
         if (akashaRequest.current?.controller === controller) akashaRequest.current = undefined
         setAkashaBusyUid((current) => current === targetUid ? undefined : current)
       })
-  }
-
-  function updateAkasha() {
-    if (activeUid) updateAkashaForUid(activeUid, true)
-  }
+  }, [akashaBusyUid, cloudAuth.user, notify, setWorkspace, workspace.dataByUid])
 
   async function importAkashaJson(rawInput: string) {
     if (!activeUid) throw new Error('Selecione uma conta de jogo antes de importar rankings.')
+    if (!cloudAuth.user || !supabase) throw new Error('Entre na conta TEYVAT NEXUS para salvar rankings na nuvem.')
     const parsed = importAkashaSnapshotFromJson(activeUid, rawInput)
     const importedAt = new Date().toISOString()
     const snapshot = { uid: activeUid, fetchedAt: parsed.fetchedAt ?? importedAt, status: parsed.status, rankings: parsed.rankings }
     const cache: AkashaCacheRecord = { uid: activeUid, lastAttemptAt: importedAt, fetchStatus: 'success', snapshot }
+    const result = await persistAkashaSnapshotToSupabase(activeUid, snapshot, characters)
+    if (!result.synced) throw new Error(result.reason ?? 'O snapshot Akasha não pôde ser salvo na nuvem.')
     setWorkspace((current) => saveAkashaCache(current, activeUid, cache))
-    try {
-      const result = await persistAkashaSnapshotToSupabase(activeUid, snapshot, characters)
-      return { rankingCount: parsed.rankings.length, cloudSynced: result.synced, message: result.reason ?? (result.synced ? `Snapshot Akasha salvo na nuvem (${result.sourceStates} personagem(ns)).` : 'Snapshot salvo neste navegador.') }
-    } catch (error) {
-      return { rankingCount: parsed.rankings.length, cloudSynced: false, message: `Snapshot salvo neste navegador. ${error instanceof Error ? error.message : 'A gravação Supabase falhou.'}` }
-    }
+    return { rankingCount: parsed.rankings.length, cloudSynced: true, message: `Snapshot Akasha salvo na nuvem (${result.sourceStates} personagem(ns)).` }
   }
 
-  async function importWorkspaceBackup(file: File) {
+  const updateEnkaForUid = useCallback(async (targetUid: string) => {
     try {
-      const backup = parseWorkspaceBackup(await file.text())
-      if (!window.confirm(`Mesclar ${backup.accounts.length} conta(s) do backup ao arquivo atual? Dados existentes e dados manuais serão preservados.`)) return
-      setWorkspace((current) => mergeWorkspaceBackup(current, backup))
-      notify('Backup mesclado sem substituir dados existentes.')
-    } catch (error) { notify(error instanceof Error ? error.message : 'Backup inválido.') }
-  }
-
-  async function updateAll() {
-    if (updateLock.current) return
-    if (!activeUid) { notify('Adicione e selecione uma conta de jogo antes de atualizar.'); return }
-    updateLock.current = true
-    setUpdatingSources(true)
-    const jobs: Promise<unknown>[] = []
-    const hasEnka = /^\d{9}$/.test(activeUid)
-    if (hasEnka) jobs.push(updateEnkaForUid(activeUid))
-    else setWorkspace((current) => recordSourceState(current, activeUid, 'enka', 'unavailable', new Date().toISOString(), 'Enka requer UID de 9 dígitos.'))
-    const associationKey = workspace.accounts.find((account) => account.uid === activeUid)?.hoyolabAccountKey
-    if (associationKey) jobs.push(updateHoyolabForUid(activeUid, associationKey))
-    else setWorkspace((current) => recordSourceState(current, activeUid, 'hoyolab', 'unavailable', new Date().toISOString(), 'Nenhuma conta HoYoLAB foi associada pelo Bridge.'))
-    const results = await Promise.allSettled(jobs)
-    const failed = results.filter((result) => result.status === 'rejected').length
-    setUpdatingSources(false)
-    updateLock.current = false
-    notify(failed ? `Atualização concluída com ${failed} fonte(s) que precisam de atenção.` : 'Fontes disponíveis atualizadas. Desejos permanecem manuais.')
-  }
-
-  async function updateEnkaForUid(targetUid: string) {
-    try {
+      if (!supabase || !cloudUserId || workspaceUserId !== cloudUserId) throw new Error('Entre na conta TEYVAT NEXUS para sincronizar o showcase na nuvem.')
+      const account = workspaceRef.current.accounts.find((item) => item.uid === targetUid)
+      if (!account) throw new Error('A conta Enka não está carregada na sessão autenticada.')
       const preview = await fetchEnkaPreview(targetUid)
+      const { data: authData, error: authError } = await supabase.auth.getUser()
+      if (authError || authData.user?.id !== cloudUserId || workspaceUserId !== cloudUserId) {
+        throw new Error('A sessão mudou durante a consulta Enka. Entre novamente para sincronizar.')
+      }
+      const { error: accountError } = await supabase.from('game_accounts').update({
+        ...(preview.account.nickname?.trim() ? { nickname: preview.account.nickname.trim() } : {}),
+        ...(preview.account.adventureRank !== undefined ? { adventure_rank: preview.account.adventureRank } : {}),
+      }).eq('id', account.id).eq('user_id', cloudUserId)
+      if (accountError) throw new Error('O perfil Enka foi consultado, mas os dados da conta não puderam ser atualizados na nuvem.')
+      if (!await persistEnkaSnapshotToSupabase(targetUid, preview)) throw new Error('O showcase Enka não pôde ser salvo na nuvem.')
       setWorkspace((current) => {
-        if (!current.accounts.some((account) => account.uid === targetUid)) {
-          return { ...current, legacyUnassigned: [...current.legacyUnassigned, preview.account] }
-        }
+        if (!current.accounts.some((item) => item.id === account.id)) return current
         let next = saveEnkaData(current, targetUid, preview.account, preview.fetchedAt)
         next = updateGameAccount(next, targetUid, {
           ...(preview.account.nickname?.trim() ? { nickname: preview.account.nickname.trim() } : {}),
@@ -681,79 +633,42 @@ function App() {
         })
         return next
       })
-      setImportedAccounts((current) => upsertImportedAccount(current, preview.account))
-      const account = workspace.accounts.find((item) => item.uid === targetUid)
-      if (supabase && account?.region) {
-        try {
-          const { data: authData, error: authError } = await supabase.auth.getUser()
-          if (authError) throw authError
-          if (authData.user) {
-            const { data: saved, error: readError } = await supabase.from('game_accounts').select('nickname,adventure_rank').eq('user_id', authData.user.id).eq('genshin_uid', targetUid).maybeSingle()
-            if (readError) throw readError
-            const serverRegion = ({ America: 'os_usa', Europe: 'os_euro', Asia: 'os_asia', China: 'os_cht', TW_HK_MO: 'os_cht' } as Record<GameRegion, string>)[account.region]
-            const { error } = await supabase.from('game_accounts').upsert({
-              user_id: authData.user.id,
-              genshin_uid: targetUid,
-              server_region: serverRegion,
-              nickname: preview.account.nickname?.trim() || saved?.nickname || null,
-              adventure_rank: preview.account.adventureRank ?? saved?.adventure_rank ?? null,
-            }, { onConflict: 'user_id,genshin_uid' })
-            if (error) throw error
-          }
-        } catch {
-          notify('Enka atualizou os dados locais; o perfil da nuvem não foi atualizado nesta tentativa.')
-        }
-      }
-      setEnkaQueryState({ status: 'connected', data: preview, provenance: preview.account.provenance })
-      buildHistory.capture(preview.account, preview.fetchedAt)
+      setEnkaQueryEntry({ userId: cloudUserId, state: { status: 'connected', data: preview, provenance: preview.account.provenance } })
+      void captureBuildHistory(preview.account, preview.fetchedAt)
       return { status: 'success', uid: targetUid }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Consulta Enka falhou.'
-      setWorkspace((current) => recordSourceState(current, targetUid, 'enka', 'error', new Date().toISOString(), message))
+      setWorkspace((current) => current.accounts.some((account) => account.uid === targetUid)
+        ? recordSourceState(current, targetUid, 'enka', 'error', new Date().toISOString(), message)
+        : current)
       throw error
     }
-  }
+  }, [captureBuildHistory, cloudUserId, setWorkspace, workspaceUserId])
 
-  async function updateHoyolabForUid(targetUid: string, accountKey: string) {
-    let matched: BridgeAccount | undefined
-    if (bridgeState.status === 'connected') matched = bridgeState.accounts.find((account) => account.accountKey === accountKey)
-    if (!matched) {
-      const { accounts } = await connectBridge()
-      setBridgeState({ status: 'connected', accounts })
-      matched = accounts.find((account) => account.accountKey === accountKey)
-    }
-    if (!matched?.uids.some((association) => association.uid === targetUid)) {
-      const error = new Error('O Bridge não confirmou a associação deste UID à conta HoYoLAB selecionada.')
-      setWorkspace((current) => recordSourceState(current, targetUid, 'hoyolab', 'error', new Date().toISOString(), error.message))
-      throw error
-    }
-    try {
-      const result: HoyolabSyncResult = await syncHoyolabAccount(accountKey, targetUid)
-      if (result.status === 'auth_expired' || result.status === 'account_mismatch' || result.status === 'error' || !result.data) {
-        const outcome = result.status === 'auth_expired' ? 'auth_expired' : 'error'
-        setWorkspace((current) => recordSourceState(current, targetUid, 'hoyolab', outcome, result.updatedAt ?? new Date().toISOString(), result.message ?? result.errorCode))
-        throw new Error(result.message ?? result.errorCode ?? 'Sincronização HoYoLAB falhou.')
-      }
-      const importedAt = result.updatedAt ?? new Date().toISOString()
-      const provenance = { source: 'hoyolab' as const, sourceLabel: 'HoYoLAB · Local Bridge', importedAt, lastUpdated: importedAt, uid: targetUid, externalId: accountKey }
-      setWorkspace((current) => saveHoyolabData(current, targetUid, result.data!, provenance, importedAt, result.status === 'partial_data' ? 'partial' : 'success'))
-      return result
-    } catch (error) {
-      if (!(error instanceof Error && error.message.includes('Sincronização HoYoLAB falhou'))) {
-        setWorkspace((current) => recordSourceState(current, targetUid, 'hoyolab', 'error', new Date().toISOString(), error instanceof Error ? error.message : 'Bridge indisponível.'))
-      }
-      throw error
-    }
-  }
+  useEffect(() => {
+    if (!cloudUserId || workspaceUserId !== cloudUserId || !activeUid || !accountRecord) return
+    const key = `${cloudUserId}:${activeUid}`
+    if (enkaAutoSync.current === key) return
+    const lastUpdated = activeData?.enka?.provenance.lastUpdated ?? activeData?.enka?.provenance.importedAt
+    const stale = !lastUpdated || !Number.isFinite(Date.parse(lastUpdated)) || Date.now() - Date.parse(lastUpdated) >= 6 * 60 * 60 * 1000
+    if (!stale) return
+    enkaAutoSync.current = key
+    void updateEnkaForUid(activeUid).catch((error: unknown) => notify(error instanceof Error ? error.message : 'A sincronização Enka automática falhou.'))
+  }, [activeData?.enka?.provenance.importedAt, activeData?.enka?.provenance.lastUpdated, accountRecord, activeUid, cloudUserId, notify, updateEnkaForUid, workspaceUserId])
 
-  function retrySource(source: SourceName) {
-    if (!activeUid || updateLock.current) return
-    updateLock.current = true
-    setUpdatingSources(true)
-    const accountKey = workspace.accounts.find((account) => account.uid === activeUid)?.hoyolabAccountKey
-    const task = source === 'enka' ? updateEnkaForUid(activeUid) : source === 'hoyolab' && accountKey ? updateHoyolabForUid(activeUid, accountKey) : Promise.reject(new Error('Fonte ainda não associada.'))
-    void task.catch((error: unknown) => notify(error instanceof Error ? error.message : 'Atualização falhou.')).finally(() => { updateLock.current = false; setUpdatingSources(false) })
-  }
+  useEffect(() => {
+    if (!cloudUserId || workspaceUserId !== cloudUserId || !activeUid) return
+    const key = `${cloudUserId}:${activeUid}`
+    if (akashaAutoSync.current === key) return
+    const cache = workspace.dataByUid[activeUid]?.akasha
+    if (cache && !visibleAkashaSnapshot(cache).stale) return
+    akashaAutoSync.current = key
+    let active = true
+    queueMicrotask(() => {
+      if (active) updateAkashaForUid(activeUid, false)
+    })
+    return () => { active = false }
+  }, [activeUid, cloudUserId, updateAkashaForUid, workspace.dataByUid, workspaceUserId])
 
   return (
     <main className="app-shell">
@@ -763,20 +678,19 @@ function App() {
       <input ref={fileInput} className="visually-hidden" type="file" accept=".json,.xlsx,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={importWishFile} aria-label="Importar arquivo UIGF ou Paimon.moe de desejos" />
       <div className={`app-view${routePhase === 'exiting' ? ' is-exiting' : routePhase === 'entering' ? ' is-entering' : ''}`} onTransitionEnd={finishRouteExit} onAnimationEnd={finishRouteEntry}>
         {section === 'Visão Geral' ? (
-          <><TeyvatNexusHome accountState={accountState} characters={characters} selectedCharacter={selectedCharacter} onSelectCharacter={setSelectedCharacterId} onOpenCharacter={openSelectedCharacter} onOpenWishes={() => navigateToSection('Desejos')} onOpenExploration={() => navigateToSection('Exploração')} onOpenRankings={() => navigateToSection('Rankings')} onImportWishes={openImport} onUpdateAll={updateAll} updating={updatingSources} workspace={workspace} hoyolab={activeData?.hoyolab} wishState={wishState} /><SourceUpdateStatus workspace={workspace} onRetry={retrySource} busy={updatingSources} /></>
+          <><TeyvatNexusHome accountState={accountState} characters={characters} selectedCharacter={selectedCharacter} onSelectCharacter={setSelectedCharacterId} onOpenCharacter={openSelectedCharacter} onOpenWishes={() => navigateToSection('Desejos')} onOpenExploration={() => navigateToSection('Exploração')} onOpenRankings={() => navigateToSection('Rankings')} onImportWishes={openImport} workspace={workspace} hoyolab={activeData?.hoyolab} wishState={wishState} /><SourceUpdateStatus workspace={workspace} /></>
         ) : section === 'Personagens' ? (
           characterPageMode === 'detail' && selectedCharacter ? <CharacterDetailSheet characters={characters} character={selectedCharacter} uid={activeUid} onSelectCharacter={setSelectedCharacterId} onBack={closeCharacterDetail} backLabel={characterPageOrigin === 'Visão Geral' ? 'Visão Geral' : 'Galeria de personagens'} snapshots={buildHistory.forCharacter(selectedCharacter.id)} historyError={buildHistory.storageError} akashaCache={akashaCache} /> : <CharactersGallery characters={characters} accountState={accountState} selectedId={selectedCharacter?.id} onOpenCharacter={openCharacterFromGallery} />
         ) : section === 'Configurações' ? (
-          <ConnectionsSettings queryState={enkaQueryState} syncHistory={syncHistory.filter((entry) => !activeUid || entry.uid === activeUid)} importedAccounts={importedAccounts} wishState={wishState}
-            workspace={workspace} bridgeState={bridgeState} updating={updatingSources} onAddGameAccount={addGameProfile} onSelectGameAccount={selectGameProfile} onRemoveGameAccount={removeGameProfile} onRetryEnka={() => retrySource('enka')} onRetryAkasha={updateAkasha} akashaBusy={akashaBusyUid === activeUid} onConnectBridge={checkBridge} onAssociateHoyolab={associateHoyolab} onExportWorkspace={exportWorkspace} onImportWorkspace={importWorkspaceBackup} onOpenWishImport={() => navigateToSection('Desejos')} onCloudSyncComplete={(targetUid, data, at, outcome) => {
+          <ConnectionsSettings workspace={workspace} onAddGameAccount={addGameProfile} onSelectGameAccount={selectGameProfile} onRemoveGameAccount={removeGameProfile} akashaBusy={akashaBusyUid === activeUid} onOpenWishImport={() => navigateToSection('Desejos')} onCloudSyncComplete={(targetUid, data, at, outcome) => {
               const provenance = { source: 'hoyolab' as const, sourceLabel: 'HoYoLAB · Nuvem', importedAt: at, lastUpdated: at, uid: targetUid }
               setWorkspace((current) => saveHoyolabData(current, targetUid, data, provenance, at, outcome))
             }} />
         ) : (
-          <SectionPage section={section} accountState={accountState} wishState={wishState} onImport={openImport} onImportData2={importWishData2} onImportTemporaryWishUrl={importTemporaryWishUrl} wishCloudNotice={wishCloudNotice} activeUid={activeUid} akashaCache={akashaCache} accountNickname={accountRecord?.nickname} characters={characters} onUpdateAkasha={updateAkasha} onImportAkasha={importAkashaJson} akashaLoading={akashaBusyUid === activeUid} hoyolab={activeData?.hoyolab} />
+          <SectionPage section={section} accountState={accountState} wishState={wishState} onImport={openImport} onImportData2={importWishData2} onImportTemporaryWishUrl={importTemporaryWishUrl} wishCloudNotice={wishCloudNotice} activeUid={activeUid} akashaCache={akashaCache} accountNickname={accountRecord?.nickname} characters={characters} onImportAkasha={importAkashaJson} akashaLoading={akashaBusyUid === activeUid} cloudReady={Boolean(cloudUserId && workspaceUserId === cloudUserId && activeUid)} hoyolab={activeData?.hoyolab} />
         )}
       </div>
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {(toast || cloudHydration.error) && <div className="toast" role={cloudHydration.error && !toast ? 'alert' : 'status'}>{toast || cloudHydration.error}</div>}
       {wishImportPreview && <WishImportPreviewDialog preview={wishImportPreview} onCancel={cancelWishImport} onConfirm={confirmWishImport} />}
       </AppShell>
     </main>
@@ -813,15 +727,15 @@ function Header({ section, search, onSearch, results, onSelectResult, accountSta
   )
 }
 
-export function LegacyOverview({ accountState, characters, selectedCharacter, onSelectCharacter, wishState, onImport, onUpdateAll, updating, workspace, onRetrySource, hoyolab, akashaCache }: {
+export function LegacyOverview({ accountState, characters, selectedCharacter, onSelectCharacter, wishState, onImport, workspace, hoyolab, akashaCache }: {
   accountState: DataState<ImportedAccount>; characters: ImportedAccountCharacter[]; selectedCharacter: ImportedAccountCharacter | null
   onSelectCharacter: (id: string) => void; wishState: DataState<WishArchive>; onImport: () => void
-  onUpdateAll: () => void; updating: boolean; workspace: AccountWorkspace; onRetrySource: (source: SourceName) => void; hoyolab?: UidAccountData['hoyolab']; akashaCache?: AkashaCacheRecord
+  workspace: AccountWorkspace; hoyolab?: UidAccountData['hoyolab']; akashaCache?: AkashaCacheRecord
 }) {
   return (
     <div className="page-content">
       <div className="page-heading"><div><div className="eyebrow gold-text">ARQUIVO PESSOAL · TEYVAT</div><h1>Visão <em>Geral</em></h1><p>Seu progresso, personagens e jornadas em um só lugar.</p></div><button className="primary-button" type="button" onClick={onImport}><span>＋</span> Importar desejos</button></div>
-      <div className="overview-sync-actions"><button className="primary-button update-all-button" type="button" onClick={onUpdateAll} disabled={updating || !workspace.activeUid}>{updating ? 'Atualizando fontes…' : 'ATUALIZAR TUDO'}</button></div>
+      <div className="overview-sync-actions"><span className="nexus-sync-indicator" role="status">{workspace.activeUid ? 'Sincronizado na Nuvem' : 'Conecte uma conta'}</span></div>
       <CharacterCarousel characters={characters} selected={selectedCharacter} onSelect={onSelectCharacter} />
       <section className="hero-grid">
         <CharacterShowcase state={accountState} character={selectedCharacter} />
@@ -838,19 +752,19 @@ export function LegacyOverview({ accountState, characters, selectedCharacter, on
         <AbyssPanel data={hoyolab} characters={characters} />
       </section>
       <section className="bottom-grid"><WishesPanel state={wishState} onImport={onImport} /></section>
-      <SourceUpdateStatus workspace={workspace} onRetry={onRetrySource} busy={updating} />
+      <SourceUpdateStatus workspace={workspace} />
       <div className="data-provenance-note"><span>✧</span> Os dados só aparecem após uma importação ou consulta válida. Desejos importados não conectam seu perfil.</div>
     </div>
   )
 }
 
-function SourceUpdateStatus({ workspace, onRetry, busy }: { workspace: AccountWorkspace; onRetry: (source: SourceName) => void; busy: boolean }) {
+function SourceUpdateStatus({ workspace }: { workspace: AccountWorkspace }) {
   const uid = workspace.activeUid
   const account = workspace.accounts.find((item) => item.uid === uid)
   if (!uid || !account) return <section className="source-update-status"><b>Selecione uma conta de jogo para ver o estado das fontes.</b></section>
   const entries: { source: SourceName; label: string; status?: string; message?: string; at?: string }[] = [
     { source: 'enka', label: 'Enka.Network', status: account.sourceStatus?.enka?.outcome, message: account.sourceStatus?.enka?.message, at: account.sourceStatus?.enka?.at },
-    { source: 'hoyolab', label: 'HoYoLAB · Local Bridge', status: account.sourceStatus?.hoyolab?.outcome, message: account.sourceStatus?.hoyolab?.message, at: account.sourceStatus?.hoyolab?.at },
+    { source: 'hoyolab', label: 'HoYoLAB · Nuvem', status: account.sourceStatus?.hoyolab?.outcome, message: account.sourceStatus?.hoyolab?.message, at: account.sourceStatus?.hoyolab?.at },
     { source: 'wishes', label: 'Desejos UIGF', status: account.sourceStatus?.wishes?.outcome, message: account.sourceStatus?.wishes?.message, at: account.sourceStatus?.wishes?.at },
   ]
   return <section className="source-update-status" aria-label="Estado atualizado das fontes">
@@ -858,7 +772,6 @@ function SourceUpdateStatus({ workspace, onRetry, busy }: { workspace: AccountWo
     <div className="source-update-list">{entries.map((entry) => <article className="source-update-row" key={entry.source}>
       <span className={`source-status-dot ${entry.status ?? 'unavailable'}`} aria-hidden="true" />
       <div><b>{entry.label}</b><small>{entry.message ?? sourceOutcomeLabel(entry.status, entry.source)}</small>{entry.at && <small>{new Date(entry.at).toLocaleString('pt-BR')}</small>}</div>
-      {(entry.status === 'error' || entry.status === 'auth_expired' || entry.status === 'unavailable') && entry.source !== 'wishes' && <button className="mini-link" type="button" disabled={busy} onClick={() => onRetry(entry.source)}>Tentar novamente</button>}
     </article>)}</div>
   </section>
 }
@@ -868,15 +781,14 @@ function sourceOutcomeLabel(status: string | undefined, source: SourceName): str
   if (status === 'partial') return 'Dados parciais recebidos'
   if (status === 'imported') return 'Importação registrada'
   if (status === 'error') return 'Falha · tente novamente'
-  if (status === 'auth_expired') return 'Autenticação expirada · atualize pela CLI local'
-  if (source === 'hoyolab') return 'Bridge não associado ou ainda não consultado'
-  if (source === 'wishes') return 'Aguardando importação manual'
+  if (status === 'auth_expired') return source === 'hoyolab' ? 'Sessão HoYoLAB expirada · refaça o vínculo' : 'Autenticação expirada'
+  if (source === 'hoyolab') return 'Aguardando sincronização automática'
+  if (source === 'wishes') return 'Importação sob demanda'
   return 'Ainda não consultado'
 }
 
 function ExplorationPanel({ data }: { data?: UidAccountData['hoyolab'] }) {
-  const scale = data?.provenance.sourceLabel === 'HoYoLAB · Local Bridge' ? 'genshin-py-0-1000' : 'auto'
-  const rows: ExplorationEntry[] = normalizeExplorations(data?.data.explorations, scale)
+  const rows: ExplorationEntry[] = normalizeExplorations(data?.data.explorations, 'auto')
   return <article className="panel journey-panel exploration-panel"><PanelTitle icon="⌖">Exploração de Teyvat</PanelTitle>
     {rows.length ? <div className="exploration-list">{rows.map((region, index) => <section className="exploration-region" key={`${region.id ?? 'region'}-${region.name}-${index}`}>
       <div className="exploration-region-heading"><b>{region.name}</b><strong>{region.percentage !== undefined ? formatExploration(region.percentage) : 'Não fornecido'}</strong></div>
@@ -1041,7 +953,7 @@ function akashaAttemptSummary(cache: AkashaCacheRecord): string {
   }
 }
 
-function AkashaRankingsPage({ cache, activeUid, accountNickname, characters, onRefresh, onImportSnapshot, loading }: { cache?: AkashaCacheRecord; activeUid?: string; accountNickname?: string; characters: ImportedAccountCharacter[]; onRefresh: () => void; onImportSnapshot: (raw: string) => Promise<{ rankingCount: number; cloudSynced: boolean; message: string }>; loading: boolean }) {
+function AkashaRankingsPage({ cache, activeUid, accountNickname, characters, onImportSnapshot, loading, cloudReady }: { cache?: AkashaCacheRecord; activeUid?: string; accountNickname?: string; characters: ImportedAccountCharacter[]; onImportSnapshot: (raw: string) => Promise<{ rankingCount: number; cloudSynced: boolean; message: string }>; loading: boolean; cloudReady: boolean }) {
   const [rawSnapshot, setRawSnapshot] = useState('')
   const [importBusy, setImportBusy] = useState(false)
   const [importMessage, setImportMessage] = useState('')
@@ -1073,12 +985,12 @@ function AkashaRankingsPage({ cache, activeUid, accountNickname, characters, onR
         {snapshot && <span>Última consulta válida: {formatAkashaTime(snapshot.fetchedAt)}</span>}
         {!cache && activeUid && <span>{akashaFetchStatusLabel('idle')}</span>}
       </div>
-      <div className="akasha-actions" aria-label="Ações do Akasha">
-        <button className="primary-button" type="button" onClick={onRefresh} disabled={!activeUid || loading}>{loading ? 'Consultando Akasha…' : 'Atualizar Akasha'}</button>
+      <div className="akasha-actions" aria-label="Estado do Akasha">
+        <span className="nexus-sync-indicator" role="status">{loading ? 'Sincronizando…' : cloudReady ? 'Sincronizado na Nuvem' : 'Sincronização automática ao entrar'}</span>
         {profileUrl && <a className="akasha-profile-link" href={profileUrl} target="_blank" rel="noreferrer">Abrir perfil no Akasha.cv ↗</a>}
       </div>
     </div>
-    <details className="panel akasha-import-panel" aria-labelledby="akasha-import-heading" open={!snapshot?.rankings.length}>
+    {!cloudReady && <details className="panel akasha-import-panel" aria-labelledby="akasha-import-heading" open={!snapshot?.rankings.length}>
       <summary className="akasha-import-summary"><span>Importar dados do Akasha manualmente</span><small>{snapshot?.rankings.length ? 'Importação concluída · abrir passos' : 'Ver os passos de importação'}</small></summary>
       <div><p>Se a consulta automática estiver bloqueada, abra a resposta pública no seu navegador e cole o JSON aqui. O snapshot será validado antes de substituir os dados Akasha deste UID.</p></div>
       <ol className="akasha-import-steps">
@@ -1086,12 +998,12 @@ function AkashaRankingsPage({ cache, activeUid, accountNickname, characters, onR
         <li><label htmlFor="akasha-snapshot-json"><span>Passo 2</span> Cole o JSON do snapshot</label><textarea id="akasha-snapshot-json" value={rawSnapshot} onChange={(event) => { setRawSnapshot(event.target.value); setImportError(''); setImportMessage('') }} placeholder="Cole o JSON copiado do Akasha…" spellCheck={false} disabled={!activeUid || importBusy} /></li>
         <li><span>Passo 3</span><button className="primary-button" type="button" onClick={() => void handleSnapshotImport()} disabled={!activeUid || !rawSnapshot.trim() || importBusy}>{importBusy ? 'Validando e salvando…' : 'Importar Rankings'}</button></li>
       </ol>
-    </details>
-    {importError && <p className="akasha-import-feedback error" role="alert">{importError}</p>}
-    {importMessage && <p className="akasha-import-feedback success" role="status">{importMessage}</p>}
+    </details>}
+    {!cloudReady && importError && <p className="akasha-import-feedback error" role="alert">{importError}</p>}
+    {!cloudReady && importMessage && <p className="akasha-import-feedback success" role="status">{importMessage}</p>}
     {!activeUid && <article className="panel akasha-state-panel"><b>Selecione uma conta</b><p>O ranking é consultado por UID e armazenado separado para cada conta.</p></article>}
-    {loading && <article className="panel akasha-state-panel" role="status"><b>{statusLabel}</b><p>Esta consulta independente não participa do botão Atualizar Tudo.</p></article>}
-    {!cache && activeUid && !loading && <article className="panel akasha-state-panel"><b>{statusLabel}</b><p>Atualize manualmente para consultar a API pública. Rankings só serão exibidos após validar uma resposta real.</p></article>}
+    {loading && <article className="panel akasha-state-panel" role="status"><b>{statusLabel}</b><p>A consulta pública está ocorrendo em segundo plano.</p></article>}
+    {!cache && activeUid && !loading && <article className="panel akasha-state-panel"><b>{statusLabel}</b><p>Rankings só serão exibidos após validar uma resposta real.</p></article>}
     {cache?.fetchStatus === 'success' && dataState === 'stale' && <article className="panel akasha-state-panel akasha-warning"><b>Dados anteriores disponíveis</b><p>A última resposta válida expirou. Rankings mantidos desde {formatAkashaTime(snapshot?.fetchedAt)}.</p></article>}
     {cache?.fetchStatus === 'success' && dataState === 'empty_confirmed' && <article className="panel akasha-state-panel"><b>Consulta válida · nenhum ranking confirmado</b><p>O Akasha respondeu com dados válidos, sem classificações para este perfil.</p></article>}
     {dataState === 'none' && cache?.fetchStatus === 'success' && !loading && <article className="panel akasha-state-panel"><b>Nenhum resultado disponível</b><p>A resposta válida não contém um snapshot para exibição.</p></article>}
@@ -1117,9 +1029,9 @@ function AkashaRankingsPage({ cache, activeUid, accountNickname, characters, onR
   </div>
 }
 
-function SectionPage({ section, accountState, wishState, onImport, onImportData2, onImportTemporaryWishUrl, wishCloudNotice, akashaCache, activeUid, accountNickname, characters, onUpdateAkasha, onImportAkasha, akashaLoading, hoyolab }: { section: Section; accountState: DataState<ImportedAccount>; wishState: DataState<WishArchive>; onImport: () => void; onImportData2: (file: File) => void; onImportTemporaryWishUrl: (url: string) => Promise<void>; wishCloudNotice: string; akashaCache?: AkashaCacheRecord; activeUid?: string; accountNickname?: string; characters: ImportedAccountCharacter[]; onUpdateAkasha: () => void; onImportAkasha: (raw: string) => Promise<{ rankingCount: number; cloudSynced: boolean; message: string }>; akashaLoading: boolean; hoyolab?: UidAccountData['hoyolab'] }) {
-  if (section === 'Desejos' || section === 'Histórico') return <WishesSectionPage state={wishState} onImport={onImport} onImportData2={onImportData2} onImportTemporaryWishUrl={onImportTemporaryWishUrl} cloudNotice={wishCloudNotice} activeUid={activeUid} title={section} />
-  if (section === 'Rankings') return <AkashaRankingsPage cache={akashaCache} activeUid={activeUid} accountNickname={accountNickname} characters={characters} onRefresh={onUpdateAkasha} onImportSnapshot={onImportAkasha} loading={akashaLoading} />
+function SectionPage({ section, accountState, wishState, onImport, onImportData2, onImportTemporaryWishUrl, wishCloudNotice, akashaCache, activeUid, accountNickname, characters, onImportAkasha, akashaLoading, cloudReady, hoyolab }: { section: Section; accountState: DataState<ImportedAccount>; wishState: DataState<WishArchive>; onImport: () => void; onImportData2: (file: File) => void; onImportTemporaryWishUrl: (url: string) => Promise<void>; wishCloudNotice: string; akashaCache?: AkashaCacheRecord; activeUid?: string; accountNickname?: string; characters: ImportedAccountCharacter[]; onImportAkasha: (raw: string) => Promise<{ rankingCount: number; cloudSynced: boolean; message: string }>; akashaLoading: boolean; cloudReady: boolean; hoyolab?: UidAccountData['hoyolab'] }) {
+  if (section === 'Desejos' || section === 'Histórico') return <WishesSectionPage state={wishState} onImport={onImport} onImportData2={onImportData2} onImportTemporaryWishUrl={onImportTemporaryWishUrl} cloudNotice={wishCloudNotice} activeUid={cloudReady ? activeUid : undefined} title={section} />
+  if (section === 'Rankings') return <AkashaRankingsPage cache={akashaCache} activeUid={activeUid} accountNickname={accountNickname} characters={characters} onImportSnapshot={onImportAkasha} loading={akashaLoading} cloudReady={cloudReady} />
   if (section === 'Central de Ferramentas') return <div className="page-content"><div className="page-heading"><div><div className="eyebrow gold-text">TEYVAT NEXUS · LINKS EXTERNOS</div><h1>Central de <em>Ferramentas</em></h1><p>Serviços comunitários abertos diretamente, sem compartilhar dados automaticamente.</p></div></div><ContextualToolLauncher /></div>
   if (section === 'Exploração') return <div className="page-content"><div className="page-heading"><div><div className="eyebrow gold-text">TEYVAT NEXUS · HOYOLAB</div><h1>Exploração <em>e Abismo</em></h1><p>Dados recebidos da fonte HoYoLAB associada à conta ativa.</p></div></div><section className="journey-grid"><ExplorationPanel data={hoyolab} /><AbyssPanel data={hoyolab} characters={characters} /></section></div>
   const hasAccount = isAccountAvailable(accountState)
@@ -1148,7 +1060,7 @@ function WishesSectionPage({ state, onImport, onImportData2, onImportTemporaryWi
     return totals
   }, {} as Record<string, number>)
   return <div className="page-content wishes-page">
-    <div className="page-heading"><div><div className="eyebrow gold-text">TEYVAT NEXUS · ARQUIVO PESSOAL</div><h1>{title}</h1><p>Histórico local e Supabase, isolado por UID. A confirmação precede qualquer gravação.</p></div></div>
+    <div className="page-heading"><div><div className="eyebrow gold-text">TEYVAT NEXUS · ARQUIVO PESSOAL</div><h1>{title}</h1><p>Histórico sincronizado com o Supabase, isolado por UID. A confirmação precede qualquer gravação.</p></div></div>
     <WishImportSources busy={state.status === 'loading'} activeUid={activeUid} cloudNotice={cloudNotice} onSelectUigfFile={onImport} onSelectData2File={onImportData2} onImportTemporaryUrl={onImportTemporaryWishUrl} />
     {state.status === 'loading' && <article className="panel wish-page-state" role="status"><b>{getWishSectionMessage(state)}</b><p>Ainda não houve gravação. A prévia será exibida antes da confirmação.</p></article>}
     {state.status === 'error' && <article className="panel wish-page-state wish-page-error" role="alert"><b>Não foi possível importar</b><p>{getWishSectionMessage(state)}</p></article>}
@@ -1189,65 +1101,31 @@ function WishesSectionPage({ state, onImport, onImportData2, onImportTemporaryWi
   </div>
 }
 
-function ConnectionsSettings({ queryState, syncHistory, importedAccounts, wishState, workspace, bridgeState, updating, onAddGameAccount, onSelectGameAccount, onRemoveGameAccount, onRetryEnka, onRetryAkasha, akashaBusy, onConnectBridge, onAssociateHoyolab, onExportWorkspace, onImportWorkspace, onOpenWishImport, onCloudSyncComplete }: {
-  queryState: DataState<EnkaPreview>; syncHistory: SyncHistoryEntry[]; importedAccounts: ImportedAccount[]; wishState: DataState<WishArchive>
-  workspace: AccountWorkspace; bridgeState: BridgeUiState; updating: boolean
+function ConnectionsSettings({ workspace, onAddGameAccount, onSelectGameAccount, onRemoveGameAccount, akashaBusy, onOpenWishImport, onCloudSyncComplete }: {
+  workspace: AccountWorkspace
   onAddGameAccount: (input: { uid: string; region: GameRegion }) => Promise<void>
   onSelectGameAccount: (uid: string) => void
   onRemoveGameAccount: (uid: string) => void
-  onRetryEnka: () => void
-  onRetryAkasha: () => void
   akashaBusy: boolean
-  onConnectBridge: () => void
-  onAssociateHoyolab: (uid: string, accountKey: string) => void
-  onExportWorkspace: () => void
-  onImportWorkspace: (file: File) => void
   onOpenWishImport: () => void
   onCloudSyncComplete: (uid: string, data: Record<string, unknown>, at: string, outcome: 'success' | 'partial') => void
 }) {
-  const preview = queryState.status === 'connected' || queryState.status === 'partial' ? queryState.data : undefined
-  const importedEnkaCount = importedAccounts.filter((account) => account.provenance.source === 'enka').length
-  const activeImportedEnka = [...importedAccounts].reverse().find((account) => account.provenance.source === 'enka' && account.uid === workspace.activeUid)
   const activeGameAccount = workspace.accounts.find((account) => account.uid === workspace.activeUid)
   const activeAkasha = workspace.activeUid ? workspace.dataByUid[workspace.activeUid]?.akasha : undefined
-  const hoyolabAssociation = bridgeState.status === 'connected' && activeGameAccount?.hoyolabAccountKey
-    ? bridgeState.accounts.find((account) => account.accountKey === activeGameAccount.hoyolabAccountKey)
-    : undefined
+  const activeEnka = workspace.activeUid ? workspace.dataByUid[workspace.activeUid]?.enka : undefined
+  const hasWishes = workspace.activeUid ? workspace.dataByUid[workspace.activeUid]?.wishes : undefined
+  const sourceStatus = activeGameAccount?.sourceStatus
   return <div className="page-content settings-page">
-    <div className="page-heading"><div><div className="eyebrow gold-text">FONTES DE DADOS · PRIVACIDADE LOCAL</div><h1>Configurações <em>/ Conexões</em></h1><p>Consulte uma fonte, revise a prévia e confirme antes de importar.</p></div></div>
-    <CloudAccountPanel workspace={workspace} activeUid={workspace.activeUid} activeRegion={activeGameAccount ? ({ America: 'Am\u00e9rica', Europe: 'Europa', Asia: '\u00c1sia', China: 'China', TW_HK_MO: 'Taiwan / Hong Kong / Macau' } as Record<string, string>)[activeGameAccount.region ?? ''] : undefined} activeNickname={activeGameAccount?.nickname} activeAdventureRank={activeGameAccount?.adventureRank} onCloudSyncComplete={onCloudSyncComplete} onOpenWishImport={onOpenWishImport}>
-    <AccountWorkspaceManager accounts={workspace.accounts} activeUid={workspace.activeUid} bridgeState={bridgeState} busy={updating} onSelect={onSelectGameAccount} onAdd={onAddGameAccount} onRemove={onRemoveGameAccount} onConnectBridge={onConnectBridge} onAssociateBridge={onAssociateHoyolab} onExport={onExportWorkspace} onImportBackup={onImportWorkspace} />
+    <div className="page-heading"><div><div className="eyebrow gold-text">CONTA · ESTADO DA NUVEM</div><h1>Configurações <em>/ Conta</em></h1><p>Gerencie a conta principal e confira o estado sincronizado.</p></div></div>
+    <CloudAccountPanel workspace={workspace} activeUid={workspace.activeUid} onCloudSyncComplete={onCloudSyncComplete} onOpenWishImport={onOpenWishImport}>
+    <AccountWorkspaceManager accounts={workspace.accounts} activeUid={workspace.activeUid} onSelect={onSelectGameAccount} onAdd={onAddGameAccount} onRemove={onRemoveGameAccount} />
     </CloudAccountPanel>
     <section className="source-status-grid" aria-label="Estado das fontes de dados">
-      <div className="panel source-status-card"><span>PERFIL LOCAL</span><b>Ativo neste navegador</b><small>Dados importados ficam no armazenamento local.</small></div>
-      <div className="panel source-status-card"><span>SHOWCASE ENKA</span><b>{activeImportedEnka ? `Importado · UID ${activeImportedEnka.uid ?? 'indisponível'}` : 'Não importado'}</b><small>{activeImportedEnka ? 'Dados públicos parciais do showcase.' : 'A consulta não autentica a conta HoYoverse.'}</small></div>
-      <div className="panel source-status-card akasha-source-status"><span>RANKINGS AKASHA</span><b>{akashaBusy ? 'Consultando...' : activeAkasha?.snapshot ? activeAkasha.snapshot.status === 'available' ? 'Ranking disponivel' : 'Sem ranking para este perfil' : activeAkasha ? akashaFetchStatusLabel(activeAkasha.fetchStatus, activeAkasha.httpStatus) : workspace.activeUid ? 'Aguardando consulta' : 'Conecte um UID'}</b><small>{activeAkasha?.lastAttemptAt ? `Ultima tentativa: ${formatAkashaTime(activeAkasha.lastAttemptAt)}` : 'Consulta publica independente do Enka e HoYoLAB.'}</small><button type="button" className="text-button" onClick={onRetryAkasha} disabled={!workspace.activeUid || akashaBusy}>{akashaBusy ? 'Consultando...' : 'Atualizar Akasha'}</button></div>
-      <div className="panel source-status-card"><span>HOYOLAB / LOCAL BRIDGE</span><b>{activeGameAccount?.hoyolabAccountKey ? hoyolabAssociation?.credentialExists ? 'Associada · sessão local disponível' : 'Associação local não verificada' : 'Não associado'}</b><small>Consulta autenticada ocorre somente no Bridge local após ação explícita.</small></div>
-      <div className="panel source-status-card"><span>HISTÓRICO DE DESEJOS</span><b>{isWishArchive(wishState) ? `${wishState.data.records.length.toLocaleString('pt-BR')} registros` : 'Não importado'}</b><small>{isWishArchive(wishState) ? `Fonte separada · ${wishState.provenance.sourceLabel}` : 'Importação UIGF ou Paimon.moe independente do showcase.'}</small></div>
+      <div className="panel source-status-card"><span>SHOWCASE ENKA</span><b>{activeEnka ? 'Sincronizado na nuvem' : sourceStatus?.enka?.outcome === 'unavailable' ? 'Aguardando consulta' : 'Ainda não sincronizado'}</b><small>{activeEnka ? `Última atualização: ${new Date(activeEnka.provenance.lastUpdated ?? activeEnka.provenance.importedAt).toLocaleString('pt-BR')}` : 'Consulta e atualização pública ocorrem automaticamente.'}</small></div>
+      <div className="panel source-status-card akasha-source-status"><span>RANKINGS AKASHA</span><b>{akashaBusy ? 'Consultando…' : activeAkasha?.snapshot ? activeAkasha.snapshot.status === 'available' ? 'Sincronizado na nuvem' : 'Sem ranking neste perfil' : activeAkasha ? akashaFetchStatusLabel(activeAkasha.fetchStatus, activeAkasha.httpStatus) : 'Aguardando consulta'}</b><small>{activeAkasha?.lastAttemptAt ? `Última consulta: ${formatAkashaTime(activeAkasha.lastAttemptAt)}` : 'Snapshot salvo no Supabase quando disponível.'}</small></div>
+      <div className="panel source-status-card"><span>HOYOLAB</span><b>{sourceStatus?.hoyolab?.outcome === 'success' ? 'Sincronizado na nuvem' : sourceStatus?.hoyolab?.outcome === 'partial' ? 'Sincronização parcial' : sourceStatus?.hoyolab?.outcome === 'auth_expired' ? 'Sessão expirada' : 'Configuração inicial pendente'}</b><small>{sourceStatus?.hoyolab?.at ? `Última tentativa: ${new Date(sourceStatus.hoyolab.at).toLocaleString('pt-BR')}` : 'Atualização automática a cada seis horas após vincular a sessão.'}</small></div>
+      <div className="panel source-status-card"><span>HISTÓRICO DE DESEJOS</span><b>{hasWishes ? `${hasWishes.records.length.toLocaleString('pt-BR')} registros` : 'Não importado'}</b><small>{hasWishes ? `Fonte · ${hasWishes.provenance.sourceLabel}` : 'Importe um arquivo UIGF ou uma URL temporária.'}</small></div>
     </section>
-    <section className="connection-layout">
-      <article className="panel integration-card">
-        <PanelTitle icon="◉">Enka.Network · Showcase público</PanelTitle>
-        <div className="integration-body">
-          <p>Use o UID público do jogo. O TEYVAT NEXUS não pede senha HoYoverse nem cookies.</p>
-          {queryState.status === 'error' && <div className="connection-message error-message" role="alert">{queryState.message}</div>}
-          {queryState.status === 'loading' && <div className="connection-message" role="status">Consultando o showcase público no Enka.Network…</div>}
-          {preview && <div className="enka-preview">
-            <div className="preview-heading"><div><span className="eyebrow">PERFIL CONSULTADO - ENKA.NETWORK</span><h2>{preview.account.nickname ?? (preview.account.profileUnavailable ? 'Perfil parcialmente indisponivel' : 'Nickname pendente')}</h2><small>UID {preview.account.uid} &#183; {preview.account.characters.length} personagem(ns) no showcase{preview.account.adventureRank !== undefined ? ` &#183; AR ${preview.account.adventureRank}` : ''}</small></div><span className="preview-origin">FONTE · ENKA.NETWORK</span></div>
-            {Boolean(preview.account.unmappedCharacters?.length) && <details className="unmapped-diagnostics"><summary>{preview.account.unmappedCharacters?.length} ID(s) do showcase não reconhecidos · payload preservado</summary><pre>{JSON.stringify(preview.account.unmappedCharacters, null, 2)}</pre></details>}
-            {preview.account.characters.length ? <div className="preview-characters">{preview.account.characters.map((character) => <div className="preview-character" key={character.id}><div className="preview-character-art"><CharacterAvatar src={character.avatarUrl} characterId={character.id} element={character.element} name={character.name} title={character.assetSources?.avatar} /></div><div><b>{character.name}</b><span>{character.level !== undefined ? `Nv. ${character.level}` : 'Nível não fornecido'}{character.element ? ` · ${character.element}` : ''}</span><small>{character.weapon ? character.weapon.name : 'Arma não identificada'} · {character.artifacts?.length ?? 0} artefato(s)</small></div></div>)}</div> : <div className="connection-message">A consulta retornou perfil, mas nenhum personagem detalhado no showcase.</div>}
-            <div className="preview-footer"><span>{preview.servedFromCache ? 'Resposta em cache local' : 'Resposta consultada agora'} · TTL restante: {preview.ttlSeconds}s</span></div>
-          </div>}
-          {queryState.status === 'disconnected' && <div className="connection-empty">Conecte um UID no fluxo acima para consultar e importar automaticamente o showcase.</div>}
-          {workspace.activeUid && <button className="outline-button enka-retry-button" type="button" onClick={onRetryEnka} disabled={updating || queryState.status === 'loading'}>{updating ? 'Consultando Enka...' : 'Atualizar showcase Enka do UID ativo'}</button>}
-        </div>
-      </article>
-      <aside className="panel sync-card"><PanelTitle icon="◷">Histórico de sincronização</PanelTitle>
-        {syncHistory.length ? <div className="sync-list">{syncHistory.map((entry, index) => <div className="sync-entry" key={`${entry.uid}-${entry.at}-${index}`}><span className={`sync-state ${entry.outcome}`} /><div><b>UID {entry.uid}</b><small>{new Date(entry.at).toLocaleString('pt-BR')} · {entry.outcome === 'imported' ? 'Importado' : entry.outcome === 'consulted' ? 'Consultado' : 'Falha'}</small>{entry.message && <small className="sync-error-text">{entry.message}</small>}</div>{entry.characters !== undefined && <strong>{entry.characters} personagens</strong>}</div>)}</div> : <EmptyPanelState title="Nenhuma sincronização" detail="Consultas e importações confirmadas neste navegador aparecerão aqui." />}
-        <div className="sync-local-note">HISTÓRICO LOCAL · {importedEnkaCount} UID(s) Enka importado(s)</div>
-      </aside>
-    </section>
-    <div className="connection-catalog-note">Metadados base: Enka e suplemento comunitário Genshin-DB. Ícones de equipamento vêm dos IDs presentes no payload Enka. Arte de personagem indisponível no catálogo aparece como pendente. Nenhuma imagem é gerada por IA.</div>
   </div>
 }
 

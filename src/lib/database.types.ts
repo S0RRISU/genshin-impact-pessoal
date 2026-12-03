@@ -50,11 +50,25 @@ export type Database = {
         { game_account_id: string; source: 'hoyolab'; domain: 'account_discovery' | 'statistics' | 'exploration' | 'activities' | 'characters' | 'abyss_current' | 'abyss_previous' | 'character_detail'; status: string; last_attempt_at: string; fetched_at: string | null; retcode: number | null; error_code: string | null; item_count: number | null; updated_at: string },
         { game_account_id: string; source?: 'hoyolab'; domain: 'account_discovery' | 'statistics' | 'exploration' | 'activities' | 'characters' | 'abyss_current' | 'abyss_previous' | 'character_detail'; status: string; last_attempt_at: string; fetched_at?: string | null; retcode?: number | null; error_code?: string | null; item_count?: number | null; updated_at?: string }
       >
+      hoyolab_credentials: Table<
+        { game_account_id: string; user_id: string; ciphertext: string; nonce: string; auth_tag: string; updated_at: string },
+        { game_account_id: string; user_id: string; ciphertext: string; nonce: string; auth_tag: string; updated_at?: string }
+      >
+      account_source_snapshots: Table<
+        { game_account_id: string; source: 'enka' | 'akasha'; payload_jsonb: Json; fetched_at: string; expires_at: string | null; updated_at: string },
+        { game_account_id: string; source: 'enka' | 'akasha'; payload_jsonb: Json; fetched_at: string; expires_at?: string | null; updated_at?: string }
+      >
     }
     Views: { [_ in never]: never }
     Functions: {
       acquire_sync_lock: { Args: { p_game_account_id: string; p_source: string; p_lease_seconds?: number }; Returns: { acquired: boolean; lock_token: string | null; reason: string }[] }
       release_sync_lock: { Args: { p_game_account_id: string; p_source: string; p_lock_token: string; p_new_status: string; p_cooldown_seconds?: number }; Returns: boolean }
+      save_hoyolab_credentials: { Args: { p_game_account_id: string; p_ciphertext: string; p_nonce: string; p_auth_tag: string }; Returns: boolean }
+      delete_hoyolab_credentials: { Args: { p_game_account_id: string }; Returns: boolean }
+      has_hoyolab_credentials: { Args: { p_game_account_id: string }; Returns: boolean }
+      set_primary_game_account: { Args: { p_game_account_id: string }; Returns: boolean }
+      acquire_scheduled_sync_lock: { Args: { p_user_id: string; p_game_account_id: string; p_source: string; p_lease_seconds?: number }; Returns: { acquired: boolean; lock_token: string | null; reason: string }[] }
+      release_scheduled_sync_lock: { Args: { p_user_id: string; p_game_account_id: string; p_source: string; p_lock_token: string; p_new_status: string; p_cooldown_seconds?: number }; Returns: boolean }
     }
     Enums: { [_ in never]: never }
     CompositeTypes: { [_ in never]: never }

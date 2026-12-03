@@ -85,7 +85,7 @@ test('normaliza exploração raw 0–1000 e aliases percentuais 0–100 sem alte
   assert.equal(normalized[0].offerings[0].level, 8)
   assert.equal(normalized[0].reputation[0].level, 4)
   assert.equal(normalized[1].percentage, 65)
-  assert.equal(normalizeExplorations([{ name: 'Liyue', exploration_percentage: 100 }], 'genshin-py-0-1000')[0].percentage, 10)
+  assert.equal(normalizeExplorations([{ name: 'Liyue', exploration_percentage: 1000 }], 'auto')[0].percentage, 100)
   assert.equal(normalizeExplorations([{ name: 'Liyue', exploration_percentage: 100 }], 'percent-0-100')[0].percentage, 100)
   assert.equal(input[0].raw_explored, 785)
   assert.equal(formatExploration(normalized[0].percentage), '78,5%')

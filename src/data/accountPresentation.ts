@@ -168,7 +168,7 @@ export function mergeAccountCharacters(
 ): ImportedAccountCharacter[] {
   const hoyolabSource = hoyolabProvenance ?? {
     source: 'hoyolab' as const,
-    sourceLabel: 'HoYoLAB · Local Bridge',
+    sourceLabel: 'HoYoLAB',
     importedAt: '',
     uid,
   }
@@ -256,7 +256,7 @@ export type ExplorationEntry = {
   reputation: { name: string; level?: number }[]
 }
 
-export type ExplorationScale = 'auto' | 'genshin-py-0-1000' | 'percent-0-100'
+export type ExplorationScale = 'auto' | 'percent-0-100'
 
 function exploredPercent(raw: RecordValue, scale: ExplorationScale): number | undefined {
   const direct = numeric(raw.explored)
@@ -267,7 +267,7 @@ function exploredPercent(raw: RecordValue, scale: ExplorationScale): number | un
   if (aliased === undefined) return undefined
   // genshin.py serializes the raw 0–1000 HoYoLAB integer under this alias;
   // some compatible exporters already provide 0–100, which stays unchanged.
-  return scale === 'genshin-py-0-1000' || (scale === 'auto' && aliased > 100) ? aliased / 10 : aliased
+  return scale === 'auto' && aliased > 100 ? aliased / 10 : aliased
 }
 
 export function normalizeExplorations(value: unknown, scale: ExplorationScale = 'auto'): ExplorationEntry[] {

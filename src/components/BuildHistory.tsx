@@ -71,8 +71,8 @@ export function BuildHistory({ snapshots, storageError }: { snapshots: BuildSnap
       <div><div className="sheet-section-label">EVOLUÇÃO REGISTRADA</div><h2 id="build-history-title">Histórico de builds</h2></div>
       <span>{ordered.length} {ordered.length === 1 ? 'captura' : 'capturas'}</span>
     </div>
-    {storageError && <p className="build-history-warning" role="status">Não foi possível ler ou salvar o histórico local. A atualização Enka continua disponível; confira o armazenamento do navegador.</p>}
-    {!ordered.length ? <div className="build-history-empty"><b>Nenhuma captura registrada</b><p>O histórico começa após uma atualização Enka manual concluída com sucesso. Consultas e dados carregados do cache não criam capturas.</p></div> : <>
+    {storageError && <p className="build-history-warning" role="status">Não foi possível carregar ou salvar o histórico de builds no Supabase.</p>}
+    {!ordered.length ? <div className="build-history-empty"><b>Nenhuma captura registrada</b><p>O histórico começa após uma sincronização Enka automática concluída com sucesso.</p></div> : <>
       <ol className="build-history-timeline" aria-label="Capturas de build">
         {ordered.map((snapshot, index) => <li key={snapshot.id}><span className="build-history-dot" aria-hidden="true" /><div><b>{snapshotLabel(snapshot, index)}</b><small>Arma: {weaponText(snapshot.weapon)} · {Object.values(snapshot.artifacts).filter((field) => field.status === 'present').length}/5 artefatos disponíveis</small></div></li>)}
       </ol>

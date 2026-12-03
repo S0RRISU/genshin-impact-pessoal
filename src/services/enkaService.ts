@@ -3,7 +3,6 @@ import type { Account, Artifact, Character, Provenance, UnmappedCharacterRecord,
 const ENKA_FUNCTION_URL = '/.netlify/functions/enka'
 const ENKA_ASSET_URL = 'https://enka.network/ui/'
 const GAME_ASSET_BASE = 'https://enka.network/ui/'
-const CLIENT_CACHE_PREFIX = 'sorrisu:enka:uid:v2:'
 
 type JsonRecord = Record<string, unknown>
 type CostumeCatalogEntry = { avatarId?: number | string; art?: string }
@@ -284,6 +283,20 @@ export function mapEnkaApiData(uid: string, apiData: unknown, importedAt: string
   }
 }
 
+export async function mapEnkaSnapshot(uid: string, apiData: unknown, fetchedAt: string, expiresAt: string): Promise<EnkaPreview> {
+  if (!/^\d{9}$/.test(uid) || !Number.isFinite(Date.parse(fetchedAt)) || !Number.isFinite(Date.parse(expiresAt))) {
+    throw new EnkaServiceError('O snapshot Enka salvo na nuvem contém metadados inválidos.')
+  }
+  const catalog = await loadCatalog()
+  return {
+    account: mapEnkaApiData(uid, apiData, fetchedAt, catalog),
+    fetchedAt,
+    expiresAt,
+    ttlSeconds: Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 1000)),
+    servedFromCache: true,
+  }
+}
+
 export async function refreshImportedAccountMetadata(account: Account): Promise<Account> {
   const catalog = await loadCatalog()
   if (account.uid && isRecord(account.rawSourcePayload)) {
@@ -328,26 +341,9 @@ export async function refreshImportedAccountMetadata(account: Account): Promise<
   return { ...account, characters, unmappedCharacters: unmapped }
 }
 
-function readCachedPreview(uid: string): EnkaPreview | undefined {
-  try {
-    const raw = localStorage.getItem(`${CLIENT_CACHE_PREFIX}${uid}`)
-    if (!raw) return undefined
-    const cached = JSON.parse(raw) as EnkaPreview
-    if (Date.parse(cached.expiresAt) <= Date.now()) {
-      localStorage.removeItem(`${CLIENT_CACHE_PREFIX}${uid}`)
-      return undefined
-    }
-    return { ...cached, servedFromCache: true, ttlSeconds: Math.max(0, Math.ceil((Date.parse(cached.expiresAt) - Date.now()) / 1000)) }
-  } catch {
-    return undefined
-  }
-}
-
 export async function fetchEnkaPreview(uidInput: string): Promise<EnkaPreview> {
   const uid = uidInput.trim()
   if (!/^\d{9}$/.test(uid)) throw new EnkaServiceError('O UID deve conter exatamente 9 dígitos.', 400, 'invalid_uid')
-  const cached = readCachedPreview(uid)
-  if (cached) return cached
 
   const response = await fetch(`${ENKA_FUNCTION_URL}?uid=${encodeURIComponent(uid)}`, { headers: { Accept: 'application/json' } })
   const body: unknown = await response.json().catch(() => undefined)
@@ -366,9 +362,6 @@ export async function fetchEnkaPreview(uidInput: string): Promise<EnkaPreview> {
     expiresAt: functionResponse.expiresAt,
     ttlSeconds: functionResponse.ttlSeconds,
     servedFromCache: functionResponse.servedFromCache,
-  }
-  if (preview.ttlSeconds > 0) {
-    try { localStorage.setItem(`${CLIENT_CACHE_PREFIX}${uid}`, JSON.stringify(preview)) } catch { /* storage can be disabled */ }
   }
   return preview
 }

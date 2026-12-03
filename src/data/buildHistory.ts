@@ -205,7 +205,7 @@ function retainSnapshots(input: BuildSnapshot[]): BuildSnapshot[] {
 
 export function addBuildSnapshots(existing: BuildSnapshot[], incoming: BuildSnapshot[], uid: string): BuildHistoryResult {
   if (!/^\d{6,12}$/.test(uid)) return { ok: false, snapshots: existing, error: 'invalid_uid' }
-  if (existing.some((snapshot) => snapshot.uid !== uid || !isSnapshotForUid(snapshot, uid))) return { ok: false, snapshots: existing, error: 'invalid_snapshot' }
+  if (existing.some((snapshot) => snapshot.uid !== uid || !isBuildSnapshotForUid(snapshot, uid))) return { ok: false, snapshots: existing, error: 'invalid_snapshot' }
   if (incoming.some((snapshot) => snapshot.uid !== uid || snapshot.source !== 'enka' || !/^\d+$/.test(snapshot.characterId) || !Number.isFinite(Date.parse(snapshot.capturedAt)))) {
     return { ok: false, snapshots: existing, error: 'invalid_snapshot' }
   }
@@ -223,10 +223,6 @@ export function addBuildSnapshots(existing: BuildSnapshot[], incoming: BuildSnap
   return { ok: true, snapshots: next, addedCount }
 }
 
-export function buildHistoryStorageKey(uid: string): string {
-  return `sorrisu:build-history:${uid}`
-}
-
 function isPresence(value: unknown, validate: (payload: unknown) => boolean): value is FieldPresence<unknown> {
   if (!value || typeof value !== 'object') return false
   const field = value as Record<string, unknown>
@@ -234,7 +230,7 @@ function isPresence(value: unknown, validate: (payload: unknown) => boolean): va
     || (field.status === 'present' && validate(field.value))
 }
 
-function isSnapshotForUid(value: unknown, uid: string): value is BuildSnapshot {
+export function isBuildSnapshotForUid(value: unknown, uid: string): value is BuildSnapshot {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const row = value as Record<string, unknown>
   if (row.uid !== uid || typeof row.characterId !== 'string' || !/^\d+$/.test(row.characterId)
@@ -247,30 +243,4 @@ function isSnapshotForUid(value: unknown, uid: string): value is BuildSnapshot {
   if (BUILD_HISTORY_SLOTS.some((slot) => !isPresence(artifacts[slot], (item) => Boolean(item && typeof item === 'object' && typeof (item as BuildArtifact).id === 'string')))) return false
   return Boolean(row.stats && typeof row.stats === 'object' && !Array.isArray(row.stats)
     && Object.values(row.stats as Record<string, unknown>).every((stat) => typeof stat === 'number' && Number.isFinite(stat)))
-}
-
-export type BuildHistoryStorageResult = { ok: true; snapshots: BuildSnapshot[] } | { ok: false; error: 'invalid_uid' | 'storage_unavailable' | 'invalid_data' }
-
-export function readBuildHistory(storage: Pick<Storage, 'getItem'>, uid: string): BuildHistoryStorageResult {
-  if (!/^\d{6,12}$/.test(uid)) return { ok: false, error: 'invalid_uid' }
-  try {
-    const raw = storage.getItem(buildHistoryStorageKey(uid))
-    if (!raw) return { ok: true, snapshots: [] }
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed) || parsed.some((item) => !isSnapshotForUid(item, uid))) return { ok: false, error: 'invalid_data' }
-    return { ok: true, snapshots: sortSnapshots(retainSnapshots(parsed as BuildSnapshot[])) }
-  } catch {
-    return { ok: false, error: 'storage_unavailable' }
-  }
-}
-
-export function writeBuildHistory(storage: Pick<Storage, 'setItem'>, uid: string, existing: BuildSnapshot[], incoming: BuildSnapshot[]): BuildHistoryResult {
-  const result = addBuildSnapshots(existing, incoming, uid)
-  if (!result.ok || result.addedCount === 0) return result
-  try {
-    storage.setItem(buildHistoryStorageKey(uid), JSON.stringify(result.snapshots))
-    return result
-  } catch {
-    return { ok: false, snapshots: existing, error: 'storage_error' }
-  }
 }

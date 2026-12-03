@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { akashaCalculationsUrl, akashaCompetitiveTier, akashaDataState, akashaFetchStatusLabel, akashaProfileUrl, akashaTopOneProgress, akashaTopPercent, AKASHA_CACHE_TTL_MS, findCharacterRankings, importAkashaSnapshotFromJson, isAkashaCacheFresh, parseAkashaResponse, queryAkasha, sortAkashaRankings, visibleAkashaSnapshot } from '../src/services/akashaService.ts'
-import { emptyWorkspace, parseWorkspace, saveAkashaCache, saveAkashaCacheForActiveUid } from '../src/data/accountWorkspace.ts'
+import { emptyWorkspace, saveAkashaCache, saveAkashaCacheForActiveUid } from '../src/data/accountWorkspace.ts'
+import { normalizeAkashaCacheRecord } from '../src/data/akashaData.ts'
 
 const UID = '900000001'
 const OTHER_UID = '800000001'
@@ -213,18 +214,17 @@ test('estado de dados diferencia fresh, stale, stale_with_error e none', async (
   assert.equal(akashaDataState(undefined, NOW), 'none')
 })
 
-test('cache legado é normalizado sem descartar snapshot e cache continua isolado por UID', () => {
+test('cache Akasha é normalizado sem descartar snapshot e continua isolado por UID', () => {
   const workspace = emptyWorkspace()
   workspace.accounts.push({ id: 'main', uid: UID, nickname: 'main', createdAt: '2026-01-01T00:00:00Z' })
   workspace.activeUid = UID
   const snapshot = parseAkashaResponse(payload, UID, at())
   const legacy = { uid: UID, lastAttemptAt: at(), status: 'temporarily_unavailable', httpStatus: 403, snapshot }
-  workspace.dataByUid[UID] = { akasha: legacy }
-  const parsed = parseWorkspace(JSON.stringify(workspace))
-  assert.equal(parsed.dataByUid[UID].akasha.fetchStatus, 'blocked_403')
-  assert.deepEqual(parsed.dataByUid[UID].akasha.snapshot, snapshot)
-  const saved = saveAkashaCache(parsed, UID, parsed.dataByUid[UID].akasha)
-  assert.throws(() => saveAkashaCache(saved, OTHER_UID, parsed.dataByUid[UID].akasha), /outro UID/)
+  const normalized = normalizeAkashaCacheRecord(legacy)
+  assert.equal(normalized.fetchStatus, 'blocked_403')
+  assert.deepEqual(normalized.snapshot, snapshot)
+  const saved = saveAkashaCache(workspace, UID, normalized)
+  assert.throws(() => saveAkashaCache(saved, OTHER_UID, normalized), /outro UID/)
 })
 
 test('workspace salva Akasha sem alterar outras fontes e histórico', () => {
@@ -243,7 +243,7 @@ test('workspace salva Akasha sem alterar outras fontes e histórico', () => {
   assert.equal(saved.dataByUid[UID].hoyolab.data.keep, true)
   assert.equal(saved.dataByUid[UID].wishes.records.length, 1)
   assert.deepEqual(saved.history, workspace.history)
-  assert.equal(parseWorkspace(JSON.stringify(saved)).dataByUid[UID].akasha.snapshot.rankings.length, 3)
+  assert.equal(saved.dataByUid[UID].akasha.snapshot.rankings.length, 3)
 })
 
 test('link público exige UID válido e os rótulos não misturam os eixos', () => {
@@ -258,8 +258,9 @@ test('Atualizar Tudo fica independente do Akasha e Rankings exibe snapshots vál
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
   const updateAll = app.slice(app.indexOf('async function updateAll()'), app.indexOf('async function updateEnkaForUid'))
   assert.doesNotMatch(updateAll, /Akasha|queryAkasha|updateAkasha/)
-  assert.match(app, /function updateAkashaForUid\(targetUid: string, force = true\)[\s\S]*queryAkasha\(targetUid[\s\S]*signal: controller\.signal/)
-  assert.match(app, /function updateAkasha\(\)[\s\S]*updateAkashaForUid\(activeUid, true\)/)
+  assert.match(app, /const updateAkashaForUid = useCallback\(\(targetUid: string, force = true\) => \{[\s\S]*queryAkasha\(targetUid[\s\S]*signal: controller\.signal/)
+  assert.match(app, /updateAkashaForUid\(activeUid, false\)/)
+  assert.match(app, /visibleAkashaSnapshot\(cache\)\.stale/)
   assert.match(app, /saveAkashaCacheForActiveUid\(current, current\.activeUid, targetUid, result\)/)
   assert.match(app, /akashaProfileUrl\(activeUid\)/)
   assert.match(app, /dataState === 'empty_confirmed'/)
@@ -267,7 +268,8 @@ test('Atualizar Tudo fica independente do Akasha e Rankings exibe snapshots vál
   assert.match(app, /snapshot\?\.rankings\.length \? <div className="akasha-ranking-list"/)
   assert.match(app, /sortAkashaRankings\(snapshot\.rankings\)\.map/)
   assert.match(app, /akasha-ranking-top tier-\$\{tier\}/)
-  assert.match(app, /className="akasha-actions"[\s\S]*Atualizar Akasha[\s\S]*Abrir perfil no Akasha\.cv/)
+  assert.match(app, /className="akasha-actions"[\s\S]*profileUrl && <a className="akasha-profile-link"/)
+  assert.doesNotMatch(app, /Atualizar Akasha/)
   assert.match(app, /dataState === 'none'/)
   assert.doesNotMatch(app, /updateAkashaForUid\(input\.uid/)
   assert.match(app, /akasha-import-panel[\s\S]*open=\{!snapshot\?\.rankings\.length\}/)

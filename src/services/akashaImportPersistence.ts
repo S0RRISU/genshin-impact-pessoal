@@ -1,4 +1,5 @@
 import type { ImportedAccountCharacter } from '../data/accountData'
+import type { AkashaCacheRecord } from '../data/akashaData'
 import type { ImportedAkashaSnapshot } from './akashaService'
 import type { Database, Json } from '../lib/database.types'
 import { supabase } from '../lib/supabaseClient'
@@ -9,6 +10,12 @@ type SourceStateInsert = Database['public']['Tables']['character_source_states']
 type StatusInsert = Database['public']['Tables']['integration_status']['Insert']
 
 export type AkashaCloudPersistence = { synced: boolean; sourceStates: number; reason?: string }
+
+function asJson(value: unknown): Json {
+  const serialized = JSON.stringify(value)
+  if (serialized === undefined) throw new Error('O snapshot Akasha não pôde ser serializado.')
+  return JSON.parse(serialized) as Json
+}
 
 /** Writes only Akasha source rows with the current user's RLS session. */
 export async function persistAkashaSnapshotToSupabase(
@@ -81,6 +88,21 @@ export async function persistAkashaSnapshotToSupabase(
     last_error_code: null,
     metadata: { importMethod: 'manual_json', snapshotFetchedAt: sourceTimestamp, snapshotStatus: snapshot.status, rankingCount: snapshot.rankings.length, unmappedCharacterCount: grouped.size - sourceRows.length } as Json,
   }
+  const cache: AkashaCacheRecord = {
+    uid,
+    lastAttemptAt: now,
+    fetchStatus: 'success',
+    snapshot: { uid, fetchedAt: sourceTimestamp, status: snapshot.status, rankings: snapshot.rankings },
+  }
+  const { error: snapshotError } = await client.from('account_source_snapshots').upsert({
+    game_account_id: account.id,
+    source: 'akasha',
+    payload_jsonb: asJson(cache),
+    fetched_at: sourceTimestamp,
+    expires_at: null,
+    updated_at: now,
+  }, { onConflict: 'game_account_id,source' })
+  if (snapshotError) throw new Error(`O snapshot Akasha foi importado, mas não pôde ser salvo na nuvem: ${snapshotError.message}`)
   const { error: statusError } = await client.from('integration_status').upsert(status, { onConflict: 'game_account_id,source' })
   if (statusError) throw new Error(`Os rankings foram importados localmente, mas o status Akasha na nuvem falhou: ${statusError.message}`)
   const unmapped = grouped.size - sourceRows.length
@@ -89,4 +111,42 @@ export async function persistAkashaSnapshotToSupabase(
     sourceStates: sourceRows.length,
     ...(unmapped ? { reason: `${unmapped} personagem(ns) sem correspondência no catálogo local não tiveram estado individual enviado.` } : {}),
   }
+}
+
+export async function persistAkashaCacheRecord(
+  uid: string,
+  cache: AkashaCacheRecord,
+  client: CloudClient | null = supabase,
+): Promise<void> {
+  if (!client) throw new Error('Supabase não está configurado neste ambiente.')
+  if (cache.uid !== uid || !/^\d{9}$/.test(uid)) throw new Error('O snapshot Akasha não corresponde à conta ativa.')
+  const { data: auth, error: authError } = await client.auth.getUser()
+  if (authError || !auth.user) throw new Error('Entre na conta TEYVAT NEXUS para salvar o snapshot na nuvem.')
+  const { data: account, error: accountError } = await client.from('game_accounts')
+    .select('id').eq('user_id', auth.user.id).eq('genshin_uid', uid).maybeSingle()
+  if (accountError || !account) throw new Error('Esta conta de jogo ainda não está vinculada ao Supabase.')
+  const fetchedAt = cache.snapshot?.fetchedAt ?? cache.lastAttemptAt
+  const { error } = await client.from('account_source_snapshots').upsert({
+    game_account_id: account.id,
+    source: 'akasha',
+    payload_jsonb: asJson(cache),
+    fetched_at: fetchedAt,
+    expires_at: null,
+    updated_at: cache.lastAttemptAt,
+  }, { onConflict: 'game_account_id,source' })
+  if (error) throw new Error('O snapshot Akasha não pôde ser salvo no Supabase.')
+  const { error: statusError } = await client.from('integration_status').upsert({
+    game_account_id: account.id,
+    source: 'akasha',
+    status: cache.fetchStatus === 'success' ? `imported_${cache.snapshot?.status ?? 'unknown'}` : cache.fetchStatus,
+    last_attempt_at: cache.lastAttemptAt,
+    last_success_at: cache.snapshot?.fetchedAt ?? null,
+    last_error_code: cache.fetchStatus === 'success' ? null : cache.fetchStatus.toUpperCase(),
+    metadata: {
+      snapshotFetchedAt: cache.snapshot?.fetchedAt ?? null,
+      snapshotStatus: cache.snapshot?.status ?? null,
+      rankingCount: cache.snapshot?.rankings.length ?? 0,
+    } as Json,
+  }, { onConflict: 'game_account_id,source' })
+  if (statusError) throw new Error('O estado da integração Akasha não pôde ser atualizado no Supabase.')
 }

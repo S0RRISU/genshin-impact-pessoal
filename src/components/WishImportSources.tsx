@@ -33,7 +33,7 @@ export function WishImportSources({ busy, activeUid, cloudNotice, onSelectUigfFi
   return <section className="panel wish-import-sources" aria-labelledby="wish-import-sources-title">
     <div><span className="eyebrow gold-text">IMPORTAÇÃO SEGURA</span><h2 id="wish-import-sources-title">Adicionar histórico de desejos</h2><p>Escolha UIGF, cache local do jogo ou uma URL temporária. O arquivo data_2 é lido no navegador e não é enviado.</p></div>
     {cloudNotice && <p className="wish-cloud-notice" role="status">{cloudNotice}</p>}
-    {!activeUid && <p className="wish-cloud-notice" role="note">Selecione um UID cadastrado. A importação será vinculada somente a essa conta.</p>}
+    {!activeUid && <p className="wish-cloud-notice" role="note">Entre na conta TEYVAT NEXUS e selecione um UID cadastrado para importar diretamente na nuvem.</p>}
     <div className="wish-import-source-actions">
       <button type="button" className="outline-button" onClick={onSelectUigfFile} disabled={busy || !activeUid}>Importar UIGF (.json / .xlsx)</button>
       <label className="outline-button wish-data2-button">Ler arquivo data_2 do PC<input type="file" accept="*/*" onChange={chooseData2} disabled={busy || !activeUid} /></label>

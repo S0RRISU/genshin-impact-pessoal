@@ -4,12 +4,9 @@ import {
   addBuildSnapshots,
   BUILD_HISTORY_PER_CHARACTER_LIMIT,
   BUILD_HISTORY_PER_UID_LIMIT,
-  buildHistoryStorageKey,
   compareStatFields,
   createBuildSnapshots,
   diffBuildSnapshots,
-  readBuildHistory,
-  writeBuildHistory,
 } from '../src/data/buildHistory.ts'
 
 const UID_A = '900000001'
@@ -27,15 +24,6 @@ function account(uid = UID_A, changes = {}) {
     ...changes,
   }
   return { uid, characters: [character], provenance: { source: 'enka', uid, importedAt: at(1), sourceLabel: 'Enka' }, rawSourcePayload: { avatarInfoList: [{ avatarID: 10000060 }] } }
-}
-
-function memoryStorage() {
-  const values = new Map()
-  return {
-    values,
-    getItem(key) { return values.get(key) ?? null },
-    setItem(key, value) { values.set(key, value) },
-  }
 }
 
 test('canonicaliza ordem de stats e substats e deduplica capturas equivalentes', () => {
@@ -172,18 +160,6 @@ test('quando 200 marcos iniciais protegem o teto, nova faixa é rejeitada sem ap
   assert.equal(result.ok, false)
   assert.equal(result.error, 'retention_limit')
   assert.equal(result.snapshots.length, BUILD_HISTORY_PER_UID_LIMIT)
-})
-
-test('localStorage usa chave isolada e captura falha de quota sem propagar exceção', () => {
-  const storage = memoryStorage()
-  assert.equal(buildHistoryStorageKey(UID_A), `sorrisu:build-history:${UID_A}`)
-  const written = writeBuildHistory(storage, UID_A, [], createBuildSnapshots(account(), at(1)))
-  assert.equal(written.ok, true)
-  assert.equal(readBuildHistory(storage, UID_A).snapshots.length, 1)
-  const quota = { getItem() { return null }, setItem() { const error = new Error('quota'); error.name = 'QuotaExceededError'; throw error } }
-  const failed = writeBuildHistory(quota, UID_A, [], createBuildSnapshots(account(), at(1)))
-  assert.equal(failed.ok, false)
-  assert.equal(failed.error, 'storage_error')
 })
 
 test('datas inválidas e snapshots de outro UID são rejeitados', () => {

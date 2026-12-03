@@ -58,6 +58,7 @@ const errorMessages: Record<string, string> = {
   ERR_HOYO_NETWORK: 'Falha de rede ao consultar a HoYoLAB.',
   ERR_HOYO_INVALID_RESPONSE: 'A HoYoLAB retornou uma resposta inválida ou incompatível.',
   ERR_HOYO_UPSTREAM: 'A HoYoLAB não concluiu esta consulta.',
+  ERR_HOYO_CREDENTIAL_SAVE: 'Não foi possível salvar a sessão HoYoLAB criptografada. Verifique a configuração do servidor e tente novamente.',
 }
 
 export function describeHoyolabSyncError(code: string): string {
@@ -102,11 +103,61 @@ function rows(value: unknown): Row[] {
   return value.filter(isRecord)
 }
 
+export async function hasSavedHoyolabCredentials(gameAccountId: string, client: SupabaseDb | null = supabase): Promise<boolean> {
+  if (!client) throw new Error('A nuvem Supabase não está configurada neste ambiente.')
+  if (!/^[0-9a-f-]{36}$/i.test(gameAccountId)) throw new Error('Conta de jogo inválida.')
+  const { data: auth, error: authError } = await client.auth.getUser()
+  if (authError || !auth.user) throw new HoyolabCloudSyncError('ERR_SUPABASE_JWT_INVALID', describeHoyolabSyncError('ERR_SUPABASE_JWT_INVALID'))
+  const { data, error } = await client.rpc('has_hoyolab_credentials', { p_game_account_id: gameAccountId })
+  if (error) throw new HoyolabCloudSyncError('ERR_HOYO_CREDENTIAL_SAVE', describeHoyolabSyncError('ERR_HOYO_CREDENTIAL_SAVE'))
+  return data === true
+}
+
+export async function deleteSavedHoyolabCredentials(gameAccountId: string, client: SupabaseDb | null = supabase): Promise<void> {
+  if (!client) throw new Error('A nuvem Supabase não está configurada neste ambiente.')
+  const { data, error } = await client.rpc('delete_hoyolab_credentials', { p_game_account_id: gameAccountId })
+  if (error || data !== true) throw new HoyolabCloudSyncError('ERR_HOYO_CREDENTIAL_SAVE', describeHoyolabSyncError('ERR_HOYO_CREDENTIAL_SAVE'))
+}
+
+export async function saveHoyolabCredentials(input: {
+  gameAccountId: string
+  cookies: HoyolabCloudCookies
+  accessToken: string
+  request?: typeof fetch
+}): Promise<void> {
+  if (!/^[0-9a-f-]{36}$/i.test(input.gameAccountId) || !input.accessToken) {
+    throw new HoyolabCloudSyncError('ERR_HOYO_CREDENTIAL_SAVE', describeHoyolabSyncError('ERR_HOYO_CREDENTIAL_SAVE'))
+  }
+  const signal = AbortSignal.timeout(15_000)
+  let response: Response
+  try {
+    response = await (input.request ?? fetch)('/.netlify/functions/save-hoyolab-credentials', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${input.accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gameAccountId: input.gameAccountId, cookies: input.cookies }),
+      cache: 'no-store',
+      signal,
+    })
+  } catch {
+    throw new HoyolabCloudSyncError('ERR_HOYO_CREDENTIAL_SAVE', signal.aborted
+      ? 'O envio seguro excedeu o tempo limite. Tente novamente.'
+      : describeHoyolabSyncError('ERR_HOYO_CREDENTIAL_SAVE'))
+  }
+  const payload: unknown = await response.json().catch(() => undefined)
+  if (!response.ok || !isRecord(payload) || payload.saved !== true) {
+    const error = isRecord(payload) && typeof payload.error === 'string' ? payload.error : ''
+    const message = error === 'encryption_not_configured'
+      ? 'A criptografia de credenciais ainda não foi configurada no ambiente Netlify.'
+      : describeHoyolabSyncError('ERR_HOYO_CREDENTIAL_SAVE')
+    throw new HoyolabCloudSyncError('ERR_HOYO_CREDENTIAL_SAVE', message, response.status)
+  }
+}
+
 function objectOrUndefined(value: Json | null | undefined): unknown {
   return value === null || value === undefined ? undefined : value
 }
 
-async function readPersistedHoyolab(client: SupabaseDb, uid: string, gameAccountId: string): Promise<Record<string, unknown>> {
+export async function readPersistedHoyolab(client: SupabaseDb, uid: string, gameAccountId: string): Promise<Record<string, unknown>> {
   const [recordsResult, charactersResult, statesResult] = await Promise.all([
     client.from('account_records').select('record_type,period_key,payload_jsonb,source_updated_at').eq('game_account_id', gameAccountId),
     client.from('characters').select('id,genshin_character_id,name,element,rarity').eq('game_account_id', gameAccountId),

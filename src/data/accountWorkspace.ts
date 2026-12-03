@@ -1,10 +1,5 @@
 import type { ImportedAccount, Provenance, WishArchive } from './accountData'
-import { normalizeAkashaCacheRecord } from './akashaData.ts'
 import type { AkashaCacheRecord } from './akashaData'
-
-export const WORKSPACE_STORAGE_KEY = 'sorrisu:workspace:v2'
-export const LEGACY_ACCOUNT_STORAGE_KEY = 'sorrisu:imported-accounts:v1'
-export const LEGACY_HISTORY_STORAGE_KEY = 'sorrisu:sync-history:v1'
 
 export type GameRegion = 'America' | 'Europe' | 'Asia' | 'China' | 'TW_HK_MO'
 export type SourceName = 'enka' | 'hoyolab' | 'wishes'
@@ -22,6 +17,8 @@ export type GameAccount = {
   sourceStatus?: Partial<Record<SourceName, { outcome: SourceOutcome; at: string; message?: string }>>
 }
 
+export type CloudHydrationAccount = { account: GameAccount; isPrimary: boolean }
+
 export type HoyolabSnapshot = {
   data: Record<string, unknown>
   provenance: Provenance
@@ -33,8 +30,6 @@ export type UidAccountData = {
   wishes?: WishArchive
   /** Independent external-ranking cache; never merged into Enka/HoYoLAB build fields. */
   akasha?: AkashaCacheRecord
-  manual?: Record<string, unknown>
-  legacyImports?: ImportedAccount[]
 }
 
 export type WorkspaceHistoryEntry = {
@@ -52,146 +47,17 @@ export type AccountWorkspace = {
   activeUid?: string
   dataByUid: Record<string, UidAccountData>
   history: WorkspaceHistoryEntry[]
-  legacyUnassigned: ImportedAccount[]
 }
-
-export type LegacyHistory = { uid: string; at: string; outcome: 'consulted' | 'imported' | 'error'; characters?: number; message?: string }
 
 const EMPTY_WORKSPACE: AccountWorkspace = {
   schemaVersion: 1,
   accounts: [],
   dataByUid: {},
   history: [],
-  legacyUnassigned: [],
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-const SENSITIVE_KEY = /(cookie|token|authorization|credentialblob|ltuid|ltoken|password|secret)/i
-
-function hasSensitiveFields(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(hasSensitiveFields)
-  if (!isRecord(value)) return false
-  return Object.entries(value).some(([key, child]) => SENSITIVE_KEY.test(key) || hasSensitiveFields(child))
-}
-
-function isRegion(value: unknown): value is GameRegion {
-  return ['America', 'Europe', 'Asia', 'China', 'TW_HK_MO'].includes(String(value))
-}
-
-function validAccount(value: unknown): value is GameAccount {
-  return isRecord(value)
-    && typeof value.id === 'string'
-    && typeof value.uid === 'string'
-    && /^\d{6,12}$/.test(value.uid)
-    && typeof value.nickname === 'string'
-    && (value.adventureRank === undefined || (typeof value.adventureRank === 'number' && Number.isInteger(value.adventureRank)))
-    && typeof value.createdAt === 'string'
-    && (value.region === undefined || isRegion(value.region))
 }
 
 export function emptyWorkspace(): AccountWorkspace {
-  return { ...EMPTY_WORKSPACE, accounts: [], dataByUid: {}, history: [], legacyUnassigned: [] }
-}
-
-export function parseWorkspace(serialized: string | null): AccountWorkspace | undefined {
-  if (!serialized) return undefined
-  try {
-    const parsed: unknown = JSON.parse(serialized)
-    if (!isRecord(parsed) || hasSensitiveFields(parsed) || parsed.schemaVersion !== 1 || !Array.isArray(parsed.accounts) || !isRecord(parsed.dataByUid)) return undefined
-    const accounts = parsed.accounts.filter(validAccount)
-    const dataByUid = Object.fromEntries(Object.entries(parsed.dataByUid).filter(([uid, value]) => /^\d{6,12}$/.test(uid) && isRecord(value))) as Record<string, UidAccountData>
-    // A malformed optional Akasha cache must not invalidate otherwise valid account imports.
-    for (const [uid, data] of Object.entries(dataByUid)) {
-      if (data.akasha) {
-        const normalized = normalizeAkashaCacheRecord(data.akasha)
-        if (normalized && normalized.uid === uid) {
-          dataByUid[uid] = { ...data, akasha: normalized }
-          continue
-        }
-        const preserved = { ...data }
-        delete preserved.akasha
-        dataByUid[uid] = preserved
-      }
-    }
-    if (new Set(accounts.map((account) => account.uid)).size !== accounts.length) return undefined
-    if (Object.entries(dataByUid).some(([uid, data]) => !uidDataMatches(uid, data))) return undefined
-    const history = Array.isArray(parsed.history) ? parsed.history.filter(isHistoryEntry) : []
-    const legacyUnassigned = Array.isArray(parsed.legacyUnassigned) ? parsed.legacyUnassigned as ImportedAccount[] : []
-    const activeUid = typeof parsed.activeUid === 'string' && accounts.some((account) => account.uid === parsed.activeUid) ? parsed.activeUid : accounts[0]?.uid
-    return { schemaVersion: 1, accounts, activeUid, dataByUid, history, legacyUnassigned }
-  } catch {
-    return undefined
-  }
-}
-
-function uidDataMatches(uid: string, data: UidAccountData): boolean {
-  if (data.enka?.uid && data.enka.uid !== uid) return false
-  if (data.wishes?.uid && data.wishes.uid !== uid) return false
-  if (data.hoyolab?.provenance.uid && data.hoyolab.provenance.uid !== uid) return false
-  if (data.akasha && (normalizeAkashaCacheRecord(data.akasha)?.uid !== uid)) return false
-  return true
-}
-
-function isHistoryEntry(value: unknown): value is WorkspaceHistoryEntry {
-  return isRecord(value)
-    && typeof value.uid === 'string'
-    && typeof value.at === 'string'
-    && ['enka', 'hoyolab', 'wishes'].includes(String(value.source))
-    && ['success', 'partial', 'error', 'auth_expired', 'unavailable', 'imported'].includes(String(value.outcome))
-}
-
-export function migrateLegacyWorkspace(legacySerialized: string | null, historySerialized: string | null, now = new Date().toISOString()): AccountWorkspace {
-  const workspace = emptyWorkspace()
-  if (legacySerialized) {
-    try {
-      const rows: unknown = JSON.parse(legacySerialized)
-      if (Array.isArray(rows)) {
-        for (const item of rows) {
-          if (!isRecord(item) || !isRecord(item.provenance) || !Array.isArray(item.characters)) continue
-          const imported = item as unknown as ImportedAccount
-          const uid = typeof imported.uid === 'string' && /^\d{6,12}$/.test(imported.uid) ? imported.uid : undefined
-          if (!uid) {
-            workspace.legacyUnassigned.push(imported)
-            continue
-          }
-          workspace.dataByUid[uid] ??= {}
-          if (imported.provenance.source === 'enka') {
-            const current = workspace.dataByUid[uid].enka
-            workspace.dataByUid[uid].enka = current ? mergeEnkaAccount(current, imported) : imported
-          } else {
-            workspace.dataByUid[uid].legacyImports = [...(workspace.dataByUid[uid].legacyImports ?? []), imported]
-          }
-          if (!workspace.accounts.some((account) => account.uid === uid)) {
-            workspace.accounts.push({ id: `legacy-${uid}`, uid, nickname: imported.nickname?.trim() ?? '', createdAt: imported.provenance.importedAt || now, updatedAt: imported.provenance.lastUpdated, ...(imported.provenance.source === 'enka' ? { sourceStatus: { enka: { outcome: imported.nickname?.trim() ? 'imported' as const : 'pending' as const, at: imported.provenance.importedAt || now } } } : {}) })
-          }
-        }
-      }
-    } catch {
-      // Keep the original key untouched; malformed legacy data remains recoverable.
-    }
-  }
-  if (historySerialized) {
-    try {
-      const rows: unknown = JSON.parse(historySerialized)
-      if (Array.isArray(rows)) {
-        workspace.history = rows.filter((row): row is LegacyHistory => isRecord(row) && typeof row.uid === 'string' && typeof row.at === 'string' && ['consulted', 'imported', 'error'].includes(String(row.outcome))).map((row) => ({
-          uid: row.uid,
-          source: 'enka',
-          at: row.at,
-          outcome: row.outcome === 'error' ? 'error' : row.outcome === 'imported' ? 'imported' : 'success',
-          ...(row.message ? { message: row.message } : {}),
-          ...(row.characters !== undefined ? { count: row.characters } : {}),
-        }))
-      }
-    } catch {
-      // Keep the original key untouched.
-    }
-  }
-  workspace.activeUid = workspace.accounts[0]?.uid
-  return workspace
+  return { ...EMPTY_WORKSPACE, accounts: [], dataByUid: {}, history: [] }
 }
 
 export function addGameAccount(workspace: AccountWorkspace, input: { uid: string; region: GameRegion; nickname?: string; adventureRank?: number }, now = new Date().toISOString(), id = createStableId()): AccountWorkspace {
@@ -220,8 +86,9 @@ export function updateGameAccount(workspace: AccountWorkspace, uid: string, patc
 export function removeGameAccount(workspace: AccountWorkspace, uid: string): AccountWorkspace {
   const accounts = workspace.accounts.filter((account) => account.uid !== uid)
   const activeUid = workspace.activeUid === uid ? accounts[0]?.uid : workspace.activeUid
-  // UID data is intentionally retained to prevent accidental data loss.
-  return { ...workspace, accounts, activeUid }
+  const dataByUid = { ...workspace.dataByUid }
+  delete dataByUid[uid]
+  return { ...workspace, accounts, activeUid, dataByUid, history: workspace.history.filter((entry) => entry.uid !== uid) }
 }
 
 export function mergeEnkaAccount(previous: ImportedAccount | undefined, incoming: ImportedAccount): ImportedAccount {
@@ -313,31 +180,6 @@ export function recordSourceState(workspace: AccountWorkspace, uid: string, sour
   }
 }
 
-export function mergeWorkspaceBackup(current: AccountWorkspace, backup: AccountWorkspace): AccountWorkspace {
-  const next = { ...current, accounts: [...current.accounts], dataByUid: { ...current.dataByUid }, history: [...current.history] }
-  for (const account of backup.accounts) {
-    if (!next.accounts.some((candidate) => candidate.uid === account.uid)) next.accounts.push(account)
-  }
-  for (const [uid, incoming] of Object.entries(backup.dataByUid)) {
-    const existing = next.dataByUid[uid]
-    next.dataByUid[uid] = {
-      ...incoming,
-      ...existing,
-      enka: existing?.enka ? mergeEnkaAccount(incoming.enka, existing.enka) : incoming.enka,
-      wishes: existing?.wishes ? mergeWishArchives(incoming.wishes, existing.wishes, uid) : incoming.wishes,
-      hoyolab: existing?.hoyolab ?? incoming.hoyolab,
-      akasha: existing?.akasha ?? incoming.akasha,
-      manual: { ...incoming.manual, ...existing?.manual },
-      legacyImports: [...(incoming.legacyImports ?? []), ...(existing?.legacyImports ?? [])],
-    }
-  }
-  const known = new Set(next.history.map((entry) => `${entry.uid}|${entry.source}|${entry.at}|${entry.outcome}`))
-  next.history.push(...backup.history.filter((entry) => !known.has(`${entry.uid}|${entry.source}|${entry.at}|${entry.outcome}`)))
-  next.legacyUnassigned = [...current.legacyUnassigned, ...backup.legacyUnassigned]
-  if (!next.activeUid || !next.accounts.some((account) => account.uid === next.activeUid)) next.activeUid = backup.activeUid
-  return next
-}
-
 export function updateUidData(workspace: AccountWorkspace, uid: string, patch: Partial<UidAccountData>, source: SourceName, state: { outcome: SourceOutcome; at: string; count?: number; message?: string }): AccountWorkspace {
   const next: AccountWorkspace = {
     ...workspace,
@@ -346,14 +188,4 @@ export function updateUidData(workspace: AccountWorkspace, uid: string, patch: P
     history: [{ uid, source, at: state.at, outcome: state.outcome === 'pending' ? 'unavailable' : state.outcome, ...(state.message ? { message: state.message } : {}), ...(state.count !== undefined ? { count: state.count } : {}) }, ...workspace.history].slice(0, 100),
   }
   return next
-}
-
-export function createWorkspaceBackup(workspace: AccountWorkspace): AccountWorkspace {
-  return JSON.parse(JSON.stringify(workspace, (key, value: unknown) => SENSITIVE_KEY.test(key) ? undefined : value)) as AccountWorkspace
-}
-
-export function parseWorkspaceBackup(serialized: string): AccountWorkspace {
-  const parsed = parseWorkspace(serialized)
-  if (!parsed) throw new Error('O arquivo de backup SORRISU não é válido ou não é compatível.')
-  return parsed
 }

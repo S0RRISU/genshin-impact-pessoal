@@ -31,7 +31,7 @@ function rawCount(value: unknown, keys: string[]): number | undefined {
   return undefined
 }
 
-export function TeyvatNexusHome({ accountState, characters, selectedCharacter, onSelectCharacter, onOpenCharacter, onOpenWishes, onOpenExploration, onOpenRankings, onImportWishes, onUpdateAll, updating, workspace, hoyolab, wishState }: {
+export function TeyvatNexusHome({ accountState, characters, selectedCharacter, onSelectCharacter, onOpenCharacter, onOpenWishes, onOpenExploration, onOpenRankings, onImportWishes, workspace, hoyolab, wishState }: {
   accountState: DataState<ImportedAccount>
   characters: ImportedAccountCharacter[]
   selectedCharacter: ImportedAccountCharacter | null
@@ -41,14 +41,12 @@ export function TeyvatNexusHome({ accountState, characters, selectedCharacter, o
   onOpenExploration: () => void
   onOpenRankings: () => void
   onImportWishes: () => void
-  onUpdateAll: () => void
-  updating: boolean
   workspace: AccountWorkspace
   hoyolab?: UidAccountData['hoyolab']
   wishState: DataState<WishArchive>
 }) {
   const account = isAvailable(accountState) ? accountState.data : undefined
-  const regions = normalizeExplorations(hoyolab?.data.explorations, hoyolab?.provenance.sourceLabel === 'HoYoLAB · Local Bridge' ? 'genshin-py-0-1000' : 'auto')
+  const regions = normalizeExplorations(hoyolab?.data.explorations, 'auto')
   const archive = wishState.status === 'connected' || wishState.status === 'partial' ? wishState.data : undefined
   const akashaCache: AkashaCacheRecord | undefined = workspace.activeUid ? workspace.dataByUid[workspace.activeUid]?.akasha : undefined
   const { snapshot: akashaSnapshot, stale: akashaStale } = visibleAkashaSnapshot(akashaCache)
@@ -71,7 +69,7 @@ export function TeyvatNexusHome({ accountState, characters, selectedCharacter, o
     { label: 'Abismo', value: abyss?.totalStars !== undefined ? `${abyss.totalStars}★` : undefined, note: abyss?.season !== undefined ? `temporada ${abyss.season}` : 'Dados HoYoLAB não disponíveis', icon: '✧', unavailable: 'Indisponível', onClick: abyss ? onOpenExploration : undefined },
     { label: 'Desejos', value: archive?.records.length || undefined, note: archive ? 'registros importados' : 'Importação UIGF pendente', icon: '✦', unavailable: 'Indisponível', onClick: archive ? onOpenWishes : onImportWishes },
   ]
-  const profileName = workspace.accounts.find((item) => item.uid === workspace.activeUid)?.nickname ?? account?.nickname ?? 'Perfil local'
+  const profileName = workspace.accounts.find((item) => item.uid === workspace.activeUid)?.nickname ?? account?.nickname ?? 'Minha Conta'
   const sourceAt = account?.provenance.lastUpdated ?? account?.provenance.importedAt
   const activity = recentAccountActivity(workspace.history, workspace.activeUid)
   const regionalOverlay = getRegionalOverlay(selectedCharacter?.element)
@@ -96,7 +94,7 @@ export function TeyvatNexusHome({ accountState, characters, selectedCharacter, o
       <div className="nexus-hero-character" aria-label={selectedCharacter ? `Personagem em destaque: ${selectedCharacter.name}` : 'Personagem indisponível'}>
         {selectedCharacter && <CharacterAvatar key={selectedCharacter.id} src={selectedCharacter.splashArtUrl} characterId={selectedCharacter.id} element={selectedCharacter.element} name={selectedCharacter.name} title={selectedCharacter.assetSources?.splash} className="nexus-hero-avatar" altKind="artwork" />}
       </div>
-      <div className="nexus-hero-actions"><button type="button" onClick={onOpenRankings}>Rankings Akasha ↗</button><button type="button" onClick={onUpdateAll} disabled={updating || !workspace.activeUid}>{updating ? 'Atualizando fontes…' : 'Atualizar fontes'}</button></div>
+      <div className="nexus-hero-actions"><button type="button" onClick={onOpenRankings}>Rankings Akasha ↗</button><span className="nexus-sync-indicator" role="status">{workspace.activeUid ? 'Sincronizado na Nuvem' : 'Conecte uma conta'}</span></div>
     </section>
 
     <AccountOverview metrics={metrics} />
@@ -111,7 +109,7 @@ export function TeyvatNexusHome({ accountState, characters, selectedCharacter, o
       <section className="nexus-panel nexus-wishes-panel"><div className="nexus-panel-heading"><div><small>HISTÓRICO UIGF / PAIMON.MOE</small><h2>Desejos recentes</h2></div><button className="nexus-text-action" type="button" onClick={onOpenWishes}>Ver histórico <span>→</span></button></div>
         {recentWishes.length ? <><SourceBadge source={archive?.provenance.sourceLabel} updatedAt={archive?.provenance.lastUpdated ?? archive?.provenance.importedAt} /><div className="nexus-recent-list">{recentWishes.map((wish) => <article key={wish.id}><span className="nexus-rarity-mark">{wish.rarity ? `${wish.rarity}★` : '—'}</span><div><b>{resolveWishItem(wish).name}</b><small>{wish.banner ?? `Banner ${wish.gachaType}`} · {wish.time}</small></div></article>)}</div></> : <EmptyOrUnavailableState title="Histórico não importado" detail={wishState.status === 'error' ? wishState.message : 'Importe um arquivo compatível para consultar desejos e pity reais.'} action={{ label: 'Importar arquivo', onClick: onImportWishes }} />}
       </section>
-      <section className="nexus-panel nexus-activity-panel"><div className="nexus-panel-heading"><div><small>REGISTROS LOCAIS</small><h2>Atividade recente</h2></div><SourceBadge source="Histórico de sincronização" /></div>
+      <section className="nexus-panel nexus-activity-panel"><div className="nexus-panel-heading"><div><small>REGISTROS DA NUVEM</small><h2>Atividade recente</h2></div><SourceBadge source="Histórico de sincronização" /></div>
         {activity.length ? <div className="nexus-recent-list">{activity.map((entry, index) => <article key={`${entry.source}-${entry.at}-${index}`}><span className={`nexus-activity-dot ${entry.outcome}`} /><div><b>{entry.source === 'enka' ? 'Enka.Network' : entry.source === 'hoyolab' ? 'HoYoLAB' : 'Desejos UIGF'} · {entry.outcome === 'success' ? 'sincronizado' : entry.outcome === 'partial' ? 'dados parciais' : entry.outcome === 'imported' ? 'importado' : entry.outcome === 'auth_expired' ? 'autenticação expirada' : 'falha registrada'}</b><small>{new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(entry.at))}{entry.count !== undefined ? ` · ${entry.count} registro(s)` : ''}</small></div></article>)}</div> : <EmptyOrUnavailableState title="Sem atividade registrada" detail="Consultas e importações reais desta conta aparecerão aqui após ocorrerem." />}
       </section>
     </div>

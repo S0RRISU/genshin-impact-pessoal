@@ -1,4 +1,4 @@
-import { createHash, randomInt } from 'node:crypto'
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../src/lib/database.types.js'
@@ -78,6 +78,14 @@ function corsHeaders(origin: string, allowedOrigins: Set<string>): Headers {
     headers.set('Access-Control-Max-Age', '600')
   }
   return headers
+}
+
+function hasScheduledAuthorization(request: Request, secret: string | undefined): boolean {
+  const supplied = request.headers.get('x-scheduled-sync') ?? ''
+  if (!secret || !supplied) return false
+  const expectedBytes = Buffer.from(secret)
+  const suppliedBytes = Buffer.from(supplied)
+  return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes)
 }
 
 function jsonResponse(body: JsonObject, status: number, headers: Headers): Response {
@@ -381,7 +389,8 @@ export function createHoyolabSyncHandler(dependencies: HandlerDependencies = {})
     const origin = request.headers.get('origin') ?? ''
     const allowedOrigins = getAllowedOrigins(env, request)
     const headers = corsHeaders(origin, allowedOrigins)
-    if (!allowedOrigins.has(origin)) return jsonResponse({ error: 'origin_not_allowed' }, 403, headers)
+    const scheduled = hasScheduledAuthorization(request, env.SCHEDULED_SYNC_SECRET)
+    if (!scheduled && !allowedOrigins.has(origin)) return jsonResponse({ error: 'origin_not_allowed' }, 403, headers)
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     if (request.method !== 'POST') {
       headers.set('Allow', 'POST, OPTIONS')
@@ -396,22 +405,25 @@ export function createHoyolabSyncHandler(dependencies: HandlerDependencies = {})
     const requestedUid = body.uid ?? body.target_uid
     const requestedServerRegion = body.server_region
     const gameAccountId = body.gameAccountId
+    const scheduledUserId = body.scheduler_user_id
     const cookies = parseCookies(body.cookies)
-    if ((requestedUid !== undefined && !isValidUid(requestedUid)) || (requestedServerRegion !== undefined && (typeof requestedServerRegion !== 'string' || !/^(?:os_usa|os_euro|os_asia|os_cht|cn_gf01|cn_qd01)$/.test(requestedServerRegion))) || typeof gameAccountId !== 'string' || !/^[0-9a-f-]{36}$/i.test(gameAccountId) || !cookies) return jsonResponse({ error: 'invalid_request' }, 400, headers)
+    if ((requestedUid !== undefined && !isValidUid(requestedUid)) || (requestedServerRegion !== undefined && (typeof requestedServerRegion !== 'string' || !/^(?:os_usa|os_euro|os_asia|os_cht|cn_gf01|cn_qd01)$/.test(requestedServerRegion))) || typeof gameAccountId !== 'string' || !/^[0-9a-f-]{36}$/i.test(gameAccountId) || !cookies || (scheduled && (typeof scheduledUserId !== 'string' || !/^[0-9a-f-]{36}$/i.test(scheduledUserId)))) return jsonResponse({ error: 'invalid_request' }, 400, headers)
     const authorization = request.headers.get('authorization') ?? ''
     const jwt = /^Bearer\s+([^\s]+)$/i.exec(authorization)?.[1]
-    if (!jwt) return jsonResponse({ error: 'authentication_required' }, 401, headers)
+    if (!scheduled && !jwt) return jsonResponse({ error: 'authentication_required' }, 401, headers)
     const supabaseUrl = env.VITE_SUPABASE_URL || env.SUPABASE_URL
-    const anonKey = env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY
-    if (!supabaseUrl || !anonKey) return jsonResponse({ error: 'cloud_not_configured' }, 503, headers)
+    const supabaseKey = scheduled
+      ? env.SUPABASE_SERVICE_ROLE_KEY
+      : env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY
+    if (!supabaseUrl || !supabaseKey) return jsonResponse({ error: 'cloud_not_configured' }, 503, headers)
 
     let client: SupabaseClient<Database>
     let collectionSignal: AbortSignal | undefined
     try {
-      client = makeClient(supabaseUrl, anonKey, {
+      client = makeClient(supabaseUrl, supabaseKey, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
         global: {
-          headers: { Authorization: `Bearer ${jwt}` },
+          ...(scheduled ? {} : { headers: { Authorization: `Bearer ${jwt}` } }),
           fetch: (input: RequestInfo | URL, init?: RequestInit) => {
             const requestInit = init ?? {}
             const requestTimeout = AbortSignal.timeout(3_000)
@@ -423,7 +435,9 @@ export function createHoyolabSyncHandler(dependencies: HandlerDependencies = {})
           },
         },
       })
-      const { data: userData, error: authError } = await client.auth.getUser(jwt)
+      const { data: userData, error: authError } = scheduled
+        ? { data: { user: { id: scheduledUserId as string } }, error: null }
+        : await client.auth.getUser(jwt)
       if (authError || !userData.user) return jsonResponse({ error: 'authentication_required' }, 401, headers)
       const { data: account, error: accountError } = await client.from('game_accounts')
         .select('id,genshin_uid,server_region').eq('id', gameAccountId).eq('user_id', userData.user.id).maybeSingle()
@@ -432,7 +446,8 @@ export function createHoyolabSyncHandler(dependencies: HandlerDependencies = {})
       const uid = account.genshin_uid
 
       const startedAt = new Date(clock()).toISOString()
-      const { data: acquired, error: lockError } = await client.rpc('acquire_sync_lock', {
+      const { data: acquired, error: lockError } = await client.rpc(scheduled ? 'acquire_scheduled_sync_lock' : 'acquire_sync_lock', {
+        ...(scheduled ? { p_user_id: userData.user.id } : {}),
         p_game_account_id: gameAccountId, p_source: 'hoyolab', p_lease_seconds: LEASE_SECONDS,
       }).single()
       if (lockError || !acquired) return jsonResponse({ error: 'lock_unavailable' }, 503, headers)
@@ -627,7 +642,8 @@ export function createHoyolabSyncHandler(dependencies: HandlerDependencies = {})
         clearTimeout(deadlineTimer)
         collectionSignal = undefined
         try {
-          await client.rpc('release_sync_lock', {
+          await client.rpc(scheduled ? 'release_scheduled_sync_lock' : 'release_sync_lock', {
+            ...(scheduled ? { p_user_id: userData.user.id } : {}),
             p_game_account_id: gameAccountId, p_source: 'hoyolab', p_lock_token: lockToken,
             p_new_status: lockStatus, p_cooldown_seconds: cooldownSeconds,
           })
