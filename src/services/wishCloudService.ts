@@ -153,22 +153,32 @@ export function mergeCloudWishArchive(local: WishArchive | undefined, cloud: Wis
 }
 
 export async function importWishUrlFromSupabaseFunction(input: { uid: string; url: string; accessToken: string }): Promise<{ archive: WishArchive; complete: boolean; fetchedCount: number; warningCode?: string }> {
-  const parsed = new URL(input.url)
+  let parsed: URL
+  try {
+    parsed = new URL(input.url)
+  } catch {
+    throw new Error('Informe uma URL getGachaLog HTTPS válida do domínio oficial HoYoverse.')
+  }
   if (parsed.protocol !== 'https:' || !/^hk4e-api(?:-os)?\.hoyoverse\.com$/i.test(parsed.hostname)
     || parsed.pathname !== '/event/gacha_info/api/getGachaLog' || !parsed.searchParams.has('authkey')) {
     throw new Error('Informe uma URL getGachaLog HTTPS válida do domínio oficial HoYoverse.')
   }
+  const requestSignal = AbortSignal.timeout(55_000)
   let response: Response
   try {
     response = await fetch('/.netlify/functions/import-wishes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${input.accessToken}` },
       body: JSON.stringify({ uid: input.uid, url: input.url }),
+      signal: requestSignal,
     })
   } catch {
+    if (requestSignal.aborted) throw new Error('A consulta excedeu o tempo limite. Gere uma URL getGachaLog nova e tente novamente.')
     throw new Error('Não foi possível acessar a Function local/remota de importação. A URL temporária foi descartada.')
   }
   const payload: unknown = await response.json().catch(() => undefined)
+  if (requestSignal.aborted) throw new Error('A consulta excedeu o tempo limite. Gere uma URL getGachaLog nova e tente novamente.')
+  if (response.status === 504) throw new Error('A consulta excedeu o tempo limite. Gere uma URL getGachaLog nova e tente novamente.')
   if (!response.ok || !payload || typeof payload !== 'object') {
     const code = payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string' ? payload.error : 'import_failed'
     const messages: Record<string, string> = {
@@ -176,6 +186,10 @@ export async function importWishUrlFromSupabaseFunction(input: { uid: string; ur
       invalid_origin: 'A origem desta página não está autorizada para a Function.',
       account_not_found: 'Migre primeiro este UID para a conta Supabase.',
       invalid_wish_url: 'A URL não corresponde ao endpoint oficial permitido.',
+      ERR_WISH_AUTHKEY_EXPIRED: 'A URL temporária expirou ou foi recusada. Gere um link getGachaLog novo e tente novamente.',
+      ERR_WISH_RATE_LIMIT: 'A HoYoverse limitou esta consulta. Aguarde antes de tentar novamente.',
+      ERR_WISH_INVALID_PARAMS: 'A HoYoverse rejeitou os parâmetros da URL. Gere um link getGachaLog novo e tente novamente.',
+      ERR_WISH_TIMEOUT: 'A consulta excedeu o tempo limite. Gere uma URL getGachaLog nova e tente novamente.',
       upstream_unavailable: 'HoYoverse não respondeu à consulta. Gere uma URL temporária nova e tente novamente.',
       upstream_auth: 'A URL temporária expirou ou foi recusada pela HoYoverse.',
       upstream_rate_limited: 'A HoYoverse limitou esta consulta. Aguarde antes de tentar novamente.',

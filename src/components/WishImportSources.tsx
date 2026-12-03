@@ -18,12 +18,16 @@ export function WishImportSources({ busy, activeUid, cloudNotice, onSelectUigfFi
     if (file) onSelectData2File(file)
   }
 
-  function submitUrl(event: FormEvent<HTMLFormElement>) {
+  async function submitUrl(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const url = temporaryUrl.trim()
     if (!url || busy) return
     setTemporaryUrl('')
-    void onImportTemporaryUrl(url)
+    try {
+      await onImportTemporaryUrl(url)
+    } finally {
+      setTemporaryUrl('')
+    }
   }
 
   return <section className="panel wish-import-sources" aria-labelledby="wish-import-sources-title">

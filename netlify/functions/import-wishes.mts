@@ -9,7 +9,8 @@ const WISH_PATH = '/event/gacha_info/api/getGachaLog'
 const WISH_HOST = /^hk4e-api(?:-os)?\.hoyoverse\.com$/i
 const GACHA_TYPES = ['100', '200', '301', '302', '400', '500']
 const MAX_PAGES = 100
-const TOTAL_BUDGET_MS = 48_000
+const TOTAL_BUDGET_MS = 45_000
+const REQUEST_TIMEOUT_MS = 10_000
 
 function json(body: Record<string, unknown>, status: number, headers: Headers): Response {
   headers.set('Content-Type', 'application/json; charset=utf-8')
@@ -104,14 +105,28 @@ export function createImportWishesHandler(dependencies: Dependencies = {}) {
     if (accountError || !account) return json({ error: 'account_not_found' }, 404, headers)
 
     const records = new Map<string, WishApiRow>()
-    let complete = false
+    let complete = true
     let pages = 0
     let warningCode: string | undefined
     const started = clock()
+    const deadline = started + TOTAL_BUDGET_MS
     let stop = false
+    let timeoutReached = false
     for (const gachaType of GACHA_TYPES) {
       let endId: string | undefined
-      for (let page = 1; page <= MAX_PAGES && clock() - started < TOTAL_BUDGET_MS; page += 1) {
+      let typeComplete = false
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const remainingMs = deadline - clock()
+        if (remainingMs <= 0) {
+          timeoutReached = true
+          stop = true
+          break
+        }
+        if (pages >= MAX_PAGES) {
+          warningCode = 'too_many_pages'
+          stop = true
+          break
+        }
         pages += 1
         const pageUrl = new URL(startUrl)
         pageUrl.searchParams.set('gacha_type', gachaType)
@@ -119,16 +134,29 @@ export function createImportWishesHandler(dependencies: Dependencies = {}) {
         pageUrl.searchParams.set('size', '20')
         if (endId) pageUrl.searchParams.set('end_id', endId)
         else pageUrl.searchParams.delete('end_id')
+        const requestSignal = AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, remainingMs))
         let upstream: Response
         try {
           upstream = await fetcher(pageUrl.toString(), {
             method: 'GET',
             headers: { Accept: 'application/json', 'User-Agent': 'TEYVAT-NEXUS-Wish-Import/1.0' },
-            signal: AbortSignal.timeout(7_000),
+            signal: requestSignal,
           })
         } catch {
+          if (requestSignal.aborted || clock() >= deadline) {
+            timeoutReached = true
+            warningCode = 'ERR_WISH_TIMEOUT'
+            stop = true
+            break
+          }
           if (!records.size) return json({ error: 'upstream_unavailable' }, 502, headers)
           warningCode = 'upstream_unavailable'; stop = true; break
+        }
+        if (requestSignal.aborted || clock() >= deadline) {
+          timeoutReached = true
+          warningCode = 'ERR_WISH_TIMEOUT'
+          stop = true
+          break
         }
         if (upstream.status === 401 || upstream.status === 403) {
           if (!records.size) return json({ error: 'upstream_auth' }, 401, headers)
@@ -148,15 +176,25 @@ export function createImportWishesHandler(dependencies: Dependencies = {}) {
           warningCode = 'invalid_upstream'; stop = true; break
         }
         const payload: unknown = await upstream.json().catch(() => undefined)
+        if (requestSignal.aborted || clock() >= deadline) {
+          timeoutReached = true
+          warningCode = 'ERR_WISH_TIMEOUT'
+          stop = true
+          break
+        }
         if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
           if (!records.size) return json({ error: 'invalid_upstream' }, 502, headers)
           warningCode = 'invalid_upstream'; stop = true; break
         }
         const response = payload as Record<string, unknown>
         if (typeof response.retcode === 'number' && response.retcode !== 0) {
-          const code = response.retcode === -1 || response.retcode === 10101 ? 'upstream_auth' : 'invalid_upstream'
-          if (!records.size) return json({ error: code }, 502, headers)
-          warningCode = code; stop = true; break
+          const failure = response.retcode === -101 ? { code: 'ERR_WISH_AUTHKEY_EXPIRED', status: 401 }
+            : response.retcode === -110 ? { code: 'ERR_WISH_RATE_LIMIT', status: 429 }
+              : response.retcode === -100 ? { code: 'ERR_WISH_INVALID_PARAMS', status: 400 }
+                : response.retcode === -1 || response.retcode === 10101 ? { code: 'upstream_auth', status: 502 }
+                  : { code: 'invalid_upstream', status: 502 }
+          if (!records.size) return json({ error: failure.code }, failure.status, headers)
+          warningCode = failure.code; stop = true; break
         }
         const data = response.data
         const list = typeof data === 'object' && data !== null && !Array.isArray(data) && 'list' in data && Array.isArray((data as { list: unknown }).list)
@@ -165,7 +203,7 @@ export function createImportWishesHandler(dependencies: Dependencies = {}) {
           if (!records.size) return json({ error: 'invalid_upstream' }, 502, headers)
           warningCode = 'invalid_upstream'; stop = true; break
         }
-        if (list.length === 0) { complete = true; break }
+        if (list.length === 0) { typeComplete = true; break }
         for (const raw of list) {
           if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
           const normalized = normalizedRow(raw as WishApiRow, uid, gachaType)
@@ -173,10 +211,20 @@ export function createImportWishesHandler(dependencies: Dependencies = {}) {
         }
         const last = list.at(-1)
         const nextEndId = typeof last === 'object' && last !== null && 'id' in last ? String((last as { id: unknown }).id) : ''
-        if (!nextEndId || nextEndId === endId || list.length < 20) { complete = true; break }
+        if (!nextEndId || nextEndId === endId || list.length < 20) { typeComplete = true; break }
         endId = nextEndId
       }
-      if (stop || pages >= MAX_PAGES || clock() - started >= TOTAL_BUDGET_MS) { complete = false; break }
+      if (stop || timeoutReached) { complete = false; break }
+      if (!typeComplete) {
+        complete = false
+        warningCode = warningCode ?? 'too_many_pages'
+        break
+      }
+    }
+    if (timeoutReached) {
+      if (!records.size) return json({ error: 'ERR_WISH_TIMEOUT' }, 504, headers)
+      complete = false
+      warningCode = 'ERR_WISH_TIMEOUT'
     }
     if (records.size === 0) return json({ error: 'invalid_upstream' }, 502, headers)
     return json({ list: [...records.values()], complete, fetchedCount: records.size, pages, ...(warningCode ? { warningCode } : {}) }, 200, headers)

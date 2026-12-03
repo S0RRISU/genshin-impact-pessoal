@@ -60,3 +60,95 @@ test('importa registros autenticados sem refletir nem registrar o authkey-canary
     console.error = originalError
   }
 })
+
+test('mapeia retcodes da HoYoverse sem refletir mensagens que contenham authkey', async () => {
+  const originalLog = console.log
+  const originalError = console.error
+  const emitted = []
+  console.log = (...values) => emitted.push(values.join(' '))
+  console.error = (...values) => emitted.push(values.join(' '))
+  try {
+    for (const [retcode, expectedError, expectedStatus] of [
+      [-101, 'ERR_WISH_AUTHKEY_EXPIRED', 401],
+      [-110, 'ERR_WISH_RATE_LIMIT', 429],
+      [-100, 'ERR_WISH_INVALID_PARAMS', 400],
+    ]) {
+      const handler = createImportWishesHandler({
+        env: { SUPABASE_URL: 'https://project.supabase.co', SUPABASE_ANON_KEY: 'public-test-key' },
+        createSupabaseClient: fakeClient,
+        fetch: async (_url, options) => {
+          assert.ok(options.signal instanceof AbortSignal)
+          return Response.json({ retcode, message: authKeyCanary })
+        },
+      })
+      const response = await handler(request(upstreamUrl))
+      const text = await response.text()
+      assert.equal(response.status, expectedStatus)
+      assert.equal(text, JSON.stringify({ error: expectedError }))
+      assert.equal(text.includes(authKeyCanary), false)
+    }
+    assert.equal(emitted.join('\n').includes(authKeyCanary), false)
+  } finally {
+    console.log = originalLog
+    console.error = originalError
+  }
+})
+
+test('encerra com ERR_WISH_TIMEOUT quando o deadline global vence sem registros', async () => {
+  let now = 1_000
+  const handler = createImportWishesHandler({
+    env: { SUPABASE_URL: 'https://project.supabase.co', SUPABASE_ANON_KEY: 'public-test-key' },
+    createSupabaseClient: fakeClient,
+    now: () => now,
+    fetch: async (_url, options) => {
+      assert.ok(options.signal instanceof AbortSignal)
+      now += 45_000
+      throw new Error(authKeyCanary)
+    },
+  })
+
+  const response = await handler(request(upstreamUrl))
+  const text = await response.text()
+  assert.equal(response.status, 504)
+  assert.equal(text, JSON.stringify({ error: 'ERR_WISH_TIMEOUT' }))
+  assert.equal(text.includes(authKeyCanary), false)
+})
+
+test('retorna registros já coletados com aviso parcial ao atingir o deadline', async () => {
+  let now = 0
+  let requests = 0
+  const list = Array.from({ length: 20 }, (_, index) => ({
+    id: String(1823456789012345678n - BigInt(index)),
+    uid: '900000001',
+    name: `Item ${index}`,
+    item_id: String(1000 + index),
+    item_type: 'Weapon',
+    rank_type: '4',
+    gacha_type: '100',
+    time: '2026-01-01 00:00:00',
+  }))
+  const handler = createImportWishesHandler({
+    env: { SUPABASE_URL: 'https://project.supabase.co', SUPABASE_ANON_KEY: 'public-test-key' },
+    createSupabaseClient: fakeClient,
+    now: () => now,
+    fetch: async (_url, options) => {
+      assert.ok(options.signal instanceof AbortSignal)
+      requests += 1
+      if (requests === 1) {
+        now = 44_999
+        return Response.json({ retcode: 0, data: { list } })
+      }
+      now = 45_000
+      throw new Error(authKeyCanary)
+    },
+  })
+
+  const response = await handler(request(upstreamUrl))
+  const payload = await response.json()
+  assert.equal(response.status, 200)
+  assert.equal(payload.complete, false)
+  assert.equal(payload.warningCode, 'ERR_WISH_TIMEOUT')
+  assert.equal(payload.fetchedCount, 20)
+  assert.equal(payload.list.length, 20)
+  assert.equal(JSON.stringify(payload).includes(authKeyCanary), false)
+})

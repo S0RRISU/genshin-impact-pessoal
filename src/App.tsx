@@ -182,6 +182,9 @@ function App() {
       if (!active) return
       if (!localArchive?.records.length) setWishState({ status: 'disconnected' })
       setWishCloudNotice(error instanceof Error ? error.message : 'Não foi possível consultar os desejos da nuvem.')
+    }).finally(() => {
+      if (!active) return
+      setWishState((current) => current.status === 'loading' ? { status: 'disconnected' } : current)
     })
     return () => { active = false }
   // Key the read only to auth identity and active UID; local workspace writes must not trigger another cloud read.
@@ -447,6 +450,15 @@ function App() {
     setWishState(currentArchive ? currentArchive.records.length ? { status: 'connected', data: currentArchive, provenance: currentArchive.provenance } : { status: 'empty' } : { status: 'disconnected' })
   }
 
+  function finishWishLoading() {
+    setWishState((current) => {
+      if (current.status !== 'loading') return current
+      const currentUid = workspaceRef.current.activeUid
+      const archive = currentUid ? workspaceRef.current.dataByUid[currentUid]?.wishes : undefined
+      return archive ? archive.records.length ? { status: 'connected', data: archive, provenance: archive.provenance } : { status: 'empty' } : { status: 'disconnected' }
+    })
+  }
+
   async function importWishFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -459,6 +471,8 @@ function App() {
       prepareWishArchive(archive)
     } catch (error) {
       setWishState({ status: 'error', message: error instanceof Error ? error.message : 'Não foi possível ler este arquivo.' })
+    } finally {
+      finishWishLoading()
     }
   }
 
@@ -471,15 +485,24 @@ function App() {
     try {
       const result = await importWishUrlFromSupabaseFunction({ uid: activeUid, url, accessToken: cloudAuth.session.access_token })
       if (!result.complete) {
-        const reason = result.warningCode === 'upstream_auth' ? 'A sessão temporária expirou durante a paginação.'
-          : result.warningCode === 'upstream_rate_limited' ? 'A HoYoverse limitou a paginação.'
-            : result.warningCode === 'upstream_unavailable' ? 'A HoYoverse ficou indisponível durante a paginação.'
-              : 'O limite seguro de páginas foi alcançado.'
+        const partialReasons: Record<string, string> = {
+          ERR_WISH_AUTHKEY_EXPIRED: 'A URL temporária expirou durante a paginação. Gere um link novo.',
+          ERR_WISH_RATE_LIMIT: 'A HoYoverse limitou a paginação. Aguarde antes de tentar novamente.',
+          ERR_WISH_INVALID_PARAMS: 'A HoYoverse rejeitou os parâmetros durante a paginação. Gere um link novo.',
+          ERR_WISH_TIMEOUT: 'A consulta excedeu o tempo limite durante a paginação.',
+          upstream_auth: 'A sessão temporária expirou durante a paginação.',
+          upstream_rate_limited: 'A HoYoverse limitou a paginação.',
+          upstream_unavailable: 'A HoYoverse ficou indisponível durante a paginação.',
+          too_many_pages: 'O limite seguro de páginas foi alcançado.',
+        }
+        const reason = partialReasons[result.warningCode ?? ''] ?? 'A consulta foi interrompida antes da conclusão.'
         result.archive.warnings = [...(result.archive.warnings ?? []), `A consulta retornou ${result.fetchedCount} registro(s), mas não completou: ${reason} Confira a prévia e consulte novamente para completar o histórico.`]
       }
       prepareWishArchive(result.archive)
     } catch (error) {
       setWishState({ status: 'error', message: error instanceof Error ? error.message : 'A consulta temporária não foi concluída.' })
+    } finally {
+      finishWishLoading()
     }
   }
 
@@ -490,6 +513,8 @@ function App() {
       await importTemporaryWishUrl(temporaryUrl)
     } catch (error) {
       setWishState({ status: 'error', message: error instanceof Error ? error.message : 'Não foi possível ler o cache local.' })
+    } finally {
+      finishWishLoading()
     }
   }
 
