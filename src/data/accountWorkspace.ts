@@ -49,6 +49,8 @@ export type AccountWorkspace = {
   history: WorkspaceHistoryEntry[]
 }
 
+export const MAX_GAME_ACCOUNTS = 6
+
 const EMPTY_WORKSPACE: AccountWorkspace = {
   schemaVersion: 1,
   accounts: [],
@@ -64,6 +66,7 @@ export function addGameAccount(workspace: AccountWorkspace, input: { uid: string
   const uid = input.uid.trim()
   if (!/^\d{6,12}$/.test(uid)) throw new Error('O UID deve conter de 6 a 12 dígitos.')
   if (workspace.accounts.some((account) => account.uid === uid)) throw new Error('Este UID já está cadastrado.')
+  if (workspace.accounts.length >= MAX_GAME_ACCOUNTS) throw new Error(`O limite de ${MAX_GAME_ACCOUNTS} contas por login foi atingido.`)
   const nickname = input.nickname?.trim() ?? ''
   const account: GameAccount = { id, uid, region: input.region, nickname, ...(input.adventureRank !== undefined ? { adventureRank: input.adventureRank } : {}), createdAt: now, sourceStatus: { enka: { outcome: 'pending', at: now, message: 'Aguardando consulta do perfil público Enka.' } } }
   return { ...workspace, accounts: [...workspace.accounts, account], activeUid: workspace.activeUid ?? uid }

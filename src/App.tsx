@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AnimationEvent as ReactAnimationEvent, ChangeEvent, CSSProperties, ReactNode, SetStateAction, TransitionEvent as ReactTransitionEvent } from 'react'
 import type { DataState, ImportedAccount, ImportedAccountCharacter, WishArchive } from './data/accountData'
 import type { AkashaCacheRecord } from './data/akashaData'
-import { addGameAccount, emptyWorkspace, recordSourceState, removeGameAccount, saveAkashaCache, saveAkashaCacheForActiveUid, saveEnkaData, saveHoyolabData, saveWishes, selectActiveUid, updateGameAccount } from './data/accountWorkspace'
+import { addGameAccount, emptyWorkspace, MAX_GAME_ACCOUNTS, recordSourceState, removeGameAccount, saveAkashaCache, saveAkashaCacheForActiveUid, saveEnkaData, saveHoyolabData, saveWishes, selectActiveUid, updateGameAccount } from './data/accountWorkspace'
 import type { AccountWorkspace, GameRegion, SourceName, UidAccountData } from './data/accountWorkspace'
 import { getCharacterAssets, getElementColors, getRegionBackground, getRegionalOverlay, getTeyvatBackground } from './data/themeConfig'
 import { formatAttribute, resolveSelectedCharacter } from './data/overviewPresentation'
@@ -337,7 +337,7 @@ function App() {
     window.setTimeout(() => setToast(''), 3200)
   }, [])
 
-  function openImport() { fileInput.current?.click() }
+  function openImport() { setWishCloudNotice(''); fileInput.current?.click() }
 
   async function queryEnka(requestedUid: string): Promise<EnkaPreview | undefined> {
     if (!/^\d{9}$/.test(requestedUid)) return undefined
@@ -357,18 +357,22 @@ function App() {
     if (!supabase || !cloudUserId || workspaceUserId !== cloudUserId || !cloudAuth.session?.access_token) {
       throw new Error('Entre na conta TEYVAT NEXUS antes de conectar um UID.')
     }
+    const { data: authData, error: authError } = await supabase.auth.getUser()
+    if (authError || authData.user?.id !== cloudUserId) throw new Error('A sessão Supabase mudou. Entre novamente antes de conectar o UID.')
+    const [savedResult, accountsResult] = await Promise.all([
+      supabase.from('game_accounts').select('nickname,adventure_rank').eq('user_id', cloudUserId).eq('genshin_uid', input.uid).maybeSingle(),
+      supabase.from('game_accounts').select('genshin_uid,is_primary').eq('user_id', cloudUserId),
+    ])
+    if (savedResult.error || accountsResult.error || !accountsResult.data) throw new Error('Não foi possível verificar as contas de jogo na nuvem.')
+    const saved = savedResult.data
+    const existingAccounts = accountsResult.data
+    const existingAccount = existingAccounts.find((account) => account.genshin_uid === input.uid)
+    if (!existingAccount && existingAccounts.length >= MAX_GAME_ACCOUNTS) throw new Error(`O limite de ${MAX_GAME_ACCOUNTS} contas por login foi atingido.`)
+    const primaryUid = existingAccounts.find((account) => account.is_primary)?.genshin_uid
     const preview = await queryEnka(input.uid)
     const at = new Date().toISOString()
     const nickname = preview?.account.nickname?.trim()
     const rank = preview?.account.adventureRank
-    const { data: authData, error: authError } = await supabase.auth.getUser()
-    if (authError || authData.user?.id !== cloudUserId) throw new Error('A sessão Supabase mudou. Entre novamente antes de conectar o UID.')
-    const { data: saved, error: readError } = await supabase.from('game_accounts')
-      .select('nickname,adventure_rank')
-      .eq('user_id', cloudUserId)
-      .eq('genshin_uid', input.uid)
-      .maybeSingle()
-    if (readError) throw new Error('Não foi possível verificar a conta de jogo na nuvem.')
     const serverRegion = ({ America: 'os_usa', Europe: 'os_euro', Asia: 'os_asia', China: 'os_cht', TW_HK_MO: 'os_cht' } as Record<GameRegion, string>)[input.region]
     const { data: savedAccount, error: accountError } = await supabase.from('game_accounts').upsert({
       user_id: cloudUserId,
@@ -376,14 +380,20 @@ function App() {
       server_region: serverRegion,
       nickname: nickname || saved?.nickname || null,
       adventure_rank: rank ?? saved?.adventure_rank ?? null,
+      is_primary: existingAccount?.is_primary ?? false,
     }, { onConflict: 'user_id,genshin_uid' }).select('id').single()
-    if (accountError || !savedAccount) throw new Error('A conta de jogo não pôde ser salva no Supabase.')
+    if (accountError || !savedAccount) {
+      if (accountError?.message.includes('game_account_limit_reached')) throw new Error(`O limite de ${MAX_GAME_ACCOUNTS} contas por login foi atingido.`)
+      throw new Error('A conta de jogo não pôde ser salva no Supabase.')
+    }
 
-    try {
-      const { data: primarySaved, error: primaryError } = await supabase.rpc('set_primary_game_account', { p_game_account_id: savedAccount.id })
-      if (primaryError || !primarySaved) throw new Error('A conta principal não foi atualizada.')
-    } catch {
-      notify('UID salvo na nuvem, mas não foi possível definir a conta principal. Selecione-o novamente nas configurações.')
+    if (!primaryUid) {
+      try {
+        const { data: primarySaved, error: primaryError } = await supabase.rpc('set_primary_game_account', { p_game_account_id: savedAccount.id })
+        if (primaryError || !primarySaved) throw new Error('A conta principal não foi atualizada.')
+      } catch {
+        notify('UID salvo na nuvem, mas não foi possível definir a conta principal. Selecione-o novamente nas configurações.')
+      }
     }
 
     setWorkspace((current) => {
@@ -394,7 +404,8 @@ function App() {
         next = updateGameAccount(next, input.uid, { region: input.region, ...(nickname ? { nickname } : {}), ...(rank !== undefined ? { adventureRank: rank } : {}) })
         next = { ...next, accounts: next.accounts.map((account) => account.uid === input.uid ? { ...account, id: savedAccount.id } : account) }
       }
-      next = selectActiveUid(next, input.uid)
+      const targetPrimaryUid = primaryUid ?? input.uid
+      if (next.accounts.some((item) => item.uid === targetPrimaryUid)) next = selectActiveUid(next, targetPrimaryUid)
       setSelectedCharacterId(null)
       setCharacterPageMode('gallery')
       return recordSourceState(next, input.uid, 'enka', preview ? 'success' : 'pending', preview?.fetchedAt ?? at, preview ? undefined : 'Aguardando disponibilidade do perfil público Enka.')
@@ -501,12 +512,12 @@ function App() {
   async function confirmWishImport() {
     const preview = wishImportPreview
     if (!preview) return
+    setWishImportPreview(null)
     if (!supabase || !cloudAuth.session?.access_token || !cloudUserId || workspaceUserId !== cloudUserId) {
       setWishState({ status: 'error', message: 'Entre na conta TEYVAT NEXUS para salvar desejos no Supabase. Nenhum registro foi alterado.' })
       return
     }
     if (!workspace.accounts.some((account) => account.uid === preview.uid)) {
-      setWishImportPreview(null)
       setWishState({ status: 'error', message: 'A conta associada à prévia não está mais cadastrada. Nenhum registro foi salvo.' })
       return
     }
@@ -516,7 +527,6 @@ function App() {
       const saved = next.dataByUid[preview.uid]?.wishes
       setWorkspace(next)
       if (preview.uid === activeUid && saved) setWishState(saved.records.length ? { status: 'connected', data: saved, provenance: saved.provenance } : { status: 'empty' })
-      setWishImportPreview(null)
       const skippedMessage = result.skipped ? ` ${result.skipped} registro(s) sem ID UIGF original não foram enviados.` : ''
       setWishCloudNotice(`${result.added} novo(s) desejo(s) enviados à nuvem; ${result.existing} já existiam.${skippedMessage}`)
       notify(`Importação sincronizada com o Supabase: ${result.added} desejos novos.`)
@@ -1061,7 +1071,7 @@ function WishesSectionPage({ state, onImport, onImportData2, onImportTemporaryWi
   }, {} as Record<string, number>)
   return <div className="page-content wishes-page">
     <div className="page-heading"><div><div className="eyebrow gold-text">TEYVAT NEXUS · ARQUIVO PESSOAL</div><h1>{title}</h1><p>Histórico sincronizado com o Supabase, isolado por UID. A confirmação precede qualquer gravação.</p></div></div>
-    <WishImportSources busy={state.status === 'loading'} activeUid={activeUid} cloudNotice={cloudNotice} onSelectUigfFile={onImport} onSelectData2File={onImportData2} onImportTemporaryUrl={onImportTemporaryWishUrl} />
+    <WishImportSources busy={state.status === 'loading'} activeUid={activeUid} cloudNotice={cloudNotice} importedWishCount={archive?.records.length} onSelectUigfFile={onImport} onSelectData2File={onImportData2} onImportTemporaryUrl={onImportTemporaryWishUrl} />
     {state.status === 'loading' && <article className="panel wish-page-state" role="status"><b>{getWishSectionMessage(state)}</b><p>Ainda não houve gravação. A prévia será exibida antes da confirmação.</p></article>}
     {state.status === 'error' && <article className="panel wish-page-state wish-page-error" role="alert"><b>Não foi possível importar</b><p>{getWishSectionMessage(state)}</p></article>}
     {state.status === 'empty' && <article className="panel wish-page-state"><b>Nenhum desejo disponível</b><p>{getWishSectionMessage(state)}</p></article>}

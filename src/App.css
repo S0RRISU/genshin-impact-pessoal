@@ -175,6 +175,7 @@
 
 /* Multi-account workspace and independent source synchronization. */
 .overview-sync-actions{display:flex;justify-content:flex-end;gap:10px;margin:-3px 0 14px}
+.cloud-backup-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}.cloud-backup-actions>span{font-size:9px;color:#91d9ec}
 .update-all-button{min-width:180px;letter-spacing:.075em}
 .account-manager{padding:clamp(16px,2vw,26px);margin:0 0 18px;background:linear-gradient(135deg,rgba(7,25,58,.84),rgba(8,30,66,.68))}
 .account-manager-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   addGameAccount,
   emptyWorkspace,
+  MAX_GAME_ACCOUNTS,
   mergeEnkaAccount,
   mergeWishArchives,
   removeGameAccount,
@@ -20,6 +21,16 @@ test('novo UID sem resposta Enka mantém nickname vazio e estado pendente', () =
   const workspace = addGameAccount(emptyWorkspace(), { uid: '900000001', region: 'TW_HK_MO' }, '2026-01-01T00:00:00.000Z', 'pending')
   assert.equal(workspace.accounts[0].nickname, '')
   assert.equal(workspace.accounts[0].sourceStatus.enka.outcome, 'pending')
+})
+
+test('limita seis contas por login sem alterar as contas existentes', () => {
+  let workspace = emptyWorkspace()
+  for (let index = 0; index < MAX_GAME_ACCOUNTS; index += 1) {
+    workspace = addGameAccount(workspace, { uid: `${600000000 + index}`, region: 'America' }, undefined, `account-${index}`)
+  }
+  assert.equal(workspace.accounts.length, 6)
+  assert.throws(() => addGameAccount(workspace, { uid: '600000006', region: 'America' }), /limite de 6 contas/)
+  assert.equal(workspace.accounts.length, 6)
 })
 
 test('multi-conta ativa troca UID sem compartilhar dados HoYoLAB ou personagens', () => {

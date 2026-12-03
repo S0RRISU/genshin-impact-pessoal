@@ -59,6 +59,7 @@ const errorMessages: Record<string, string> = {
   ERR_HOYO_INVALID_RESPONSE: 'A HoYoLAB retornou uma resposta inválida ou incompatível.',
   ERR_HOYO_UPSTREAM: 'A HoYoLAB não concluiu esta consulta.',
   ERR_HOYO_CREDENTIAL_SAVE: 'Não foi possível salvar a sessão HoYoLAB criptografada. Verifique a configuração do servidor e tente novamente.',
+  ERR_HOYO_CREDENTIAL_MISSING: 'A sessão HoYoLAB salva não está disponível. Vincule novamente a conta para continuar.',
 }
 
 export function describeHoyolabSyncError(code: string): string {
@@ -74,6 +75,9 @@ function safeErrorCode(value: unknown): string {
   const known: Record<string, string> = {
     authentication_required: 'ERR_SUPABASE_JWT_INVALID',
     account_not_available: 'ERR_HOYO_ACCOUNT_NOT_MIGRATED',
+    credentials_not_available: 'ERR_HOYO_CREDENTIAL_MISSING',
+    saved_sync_not_configured: 'ERR_HOYO_CLOUD_CONFIG',
+    saved_sync_failed: 'ERR_HOYO_SYNC',
     lock_unavailable: 'ERR_HOYO_LOCK',
     already_running: 'ERR_HOYO_ALREADY_RUNNING',
     cooldown: 'ERR_HOYO_COOLDOWN',
@@ -230,6 +234,52 @@ export async function syncHoyolabCloudAccount(input: {
     throw new HoyolabCloudSyncError('ERR_HOYO_FUNCTION_NETWORK', describeHoyolabSyncError('ERR_HOYO_FUNCTION_NETWORK'))
   }
   const payload: SyncResponse = await response.json().catch(() => ({}))
+  return completeSyncResponse(response, payload, input.uid, client, account.id)
+}
+
+export async function syncSavedHoyolabCloudAccount(input: {
+  uid: string
+  gameAccountId: string
+  accessToken: string
+  client?: SupabaseDb
+  request?: typeof fetch
+}): Promise<HoyolabCloudSyncData> {
+  const client = input.client ?? supabase
+  if (!client) throw new Error('A nuvem Supabase não está configurada neste ambiente.')
+  if (!/^\d{9}$/.test(input.uid) || !/^[0-9a-f-]{36}$/i.test(input.gameAccountId)) throw new Error('Conta inválida para consulta HoYoLAB.')
+  if (!input.accessToken) throw new Error('Entre na sua conta Supabase antes de sincronizar.')
+  const { data: authData, error: authError } = await client.auth.getUser(input.accessToken)
+  if (authError || !authData.user) throw new HoyolabCloudSyncError('ERR_SUPABASE_JWT_INVALID', describeHoyolabSyncError('ERR_SUPABASE_JWT_INVALID'))
+  const { data: account, error: accountError } = await client.from('game_accounts')
+    .select('id,genshin_uid,server_region')
+    .eq('user_id', authData.user.id)
+    .eq('id', input.gameAccountId)
+    .eq('genshin_uid', input.uid)
+    .maybeSingle()
+  if (accountError || !account) throw new HoyolabCloudSyncError('ERR_HOYO_ACCOUNT_NOT_MIGRATED', describeHoyolabSyncError('ERR_HOYO_ACCOUNT_NOT_MIGRATED'))
+
+  let response: Response
+  try {
+    response = await (input.request ?? fetch)('/.netlify/functions/sync-saved-hoyolab', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${input.accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gameAccountId: account.id }),
+      cache: 'no-store',
+    })
+  } catch {
+    throw new HoyolabCloudSyncError('ERR_HOYO_FUNCTION_NETWORK', describeHoyolabSyncError('ERR_HOYO_FUNCTION_NETWORK'))
+  }
+  const payload: SyncResponse = await response.json().catch(() => ({}))
+  return completeSyncResponse(response, payload, input.uid, client, account.id)
+}
+
+async function completeSyncResponse(
+  response: Response,
+  payload: SyncResponse,
+  uid: string,
+  client: SupabaseDb,
+  gameAccountId: string,
+): Promise<HoyolabCloudSyncData> {
   const summary = isRecord(payload) ? parseSummary(payload.result) : undefined
   if (!summary) {
     const code = safeErrorCode(payload)
@@ -237,9 +287,9 @@ export async function syncHoyolabCloudAccount(input: {
     const normalizedCode = httpStatus === 429 ? 'ERR_HOYO_COOLDOWN' : httpStatus === 409 ? 'ERR_HOYO_ALREADY_RUNNING' : httpStatus === 403 && code === 'ERR_HOYO_ORIGIN' ? 'ERR_HOYO_ORIGIN' : code
     throw new HoyolabCloudSyncError(normalizedCode, describeHoyolabSyncError(normalizedCode), httpStatus)
   }
-  if (summary.uid !== input.uid) throw new Error('A resposta HoYoLAB não corresponde ao UID selecionado.')
+  if (summary.uid !== uid) throw new Error('A resposta HoYoLAB não corresponde ao UID selecionado.')
   if (summary.status !== 'connected' && summary.status !== 'partial') return { at: summary.completedAt, outcome: 'partial', summary }
-  const persisted = await readPersistedHoyolab(client, input.uid, account.id)
+  const persisted = await readPersistedHoyolab(client, uid, gameAccountId)
   return { data: persisted, at: summary.completedAt, outcome: summary.status === 'connected' ? 'success' : 'partial', summary }
 }
 
