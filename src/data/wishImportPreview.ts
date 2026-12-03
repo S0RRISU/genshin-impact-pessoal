@@ -8,6 +8,8 @@ export type WishImportPreview = {
   invalidCount: number
   addCount: number
   existingCount: number
+  cloudEligibleCount: number
+  cloudIncompleteCount: number
   bannerBreakdown: Record<string, number>
   warnings: string[]
 }
@@ -28,8 +30,8 @@ export function buildWishImportPreview(
     warnings.push(`O arquivo não informa UID; a prévia será associada ao UID ativo ${uid}.`)
   }
 
-  const existingIds = new Set((options.existing?.records ?? []).map((record) => record.id))
-  const existingCount = archive.records.filter((record) => existingIds.has(record.id)).length
+  const existingIds = new Set((options.existing?.records ?? []).map((record) => record.uigfWishId ?? record.id))
+  const existingCount = archive.records.filter((record) => existingIds.has(record.uigfWishId ?? record.id)).length
   const validCount = archive.records.length
   const invalidCount = archive.invalidRecordCount ?? 0
   const totalCount = archive.totalRecordCount ?? validCount + invalidCount
@@ -42,6 +44,8 @@ export function buildWishImportPreview(
     invalidCount,
     addCount: Math.max(0, validCount - existingCount),
     existingCount,
+    cloudEligibleCount: archive.records.filter((record) => Boolean(/^\d{1,19}$/.test(record.uigfWishId?.trim() ?? '') || ((record.provenance.source === 'uigf' || record.provenance.source === 'json') && /^\d{1,19}$/.test(record.id.trim())))).length,
+    cloudIncompleteCount: archive.records.filter((record) => !( /^\d{1,19}$/.test(record.uigfWishId?.trim() ?? '') || ((record.provenance.source === 'uigf' || record.provenance.source === 'json') && /^\d{1,19}$/.test(record.id.trim())))).length,
     bannerBreakdown: archive.bannerBreakdown ?? {},
     warnings: [...new Set(warnings)],
   }

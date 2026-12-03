@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { akashaDataState, akashaFetchStatusLabel, akashaProfileUrl, AKASHA_CACHE_TTL_MS, findCharacterRankings, isAkashaCacheFresh, parseAkashaResponse, queryAkasha, visibleAkashaSnapshot } from '../src/services/akashaService.ts'
+import { akashaCalculationsUrl, akashaCompetitiveTier, akashaDataState, akashaFetchStatusLabel, akashaProfileUrl, akashaTopOneProgress, akashaTopPercent, AKASHA_CACHE_TTL_MS, findCharacterRankings, importAkashaSnapshotFromJson, isAkashaCacheFresh, parseAkashaResponse, queryAkasha, sortAkashaRankings, visibleAkashaSnapshot } from '../src/services/akashaService.ts'
 import { emptyWorkspace, parseWorkspace, saveAkashaCache, saveAkashaCacheForActiveUid } from '../src/data/accountWorkspace.ts'
 
 const UID = '900000001'
@@ -14,12 +14,60 @@ const payload = { data: [
 const ok = (body = payload) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } })
 const at = (ms = NOW) => new Date(ms).toISOString()
 
-test('JSON válido mapeia rankings por ID e não deriva Top %', () => {
+test('JSON válido mapeia rankings por ID e calcula Top % do par ranking/outOf', () => {
   const result = parseAkashaResponse(payload, UID, at())
   assert.equal(result.status, 'available')
   assert.deepEqual(result.rankings.map((item) => item.characterId), [10000060, 10000060, 10000126])
-  assert.deepEqual(findCharacterRankings({ uid: UID, lastAttemptAt: at(), fetchStatus: 'success', snapshot: result }, '10000060').map((item) => item.topPercent), [undefined, 2.5])
-  assert.equal(result.rankings[0].topPercent, undefined)
+  assert.deepEqual(findCharacterRankings({ uid: UID, lastAttemptAt: at(), fetchStatus: 'success', snapshot: result }, '10000060').map((item) => item.topPercent), [41 / 2500 * 100, 2])
+  assert.equal(result.rankings[0].topPercent, 41 / 2500 * 100)
+  assert.equal(result.rankings[0].leaderboard, 'Yelan · 100% ER')
+  assert.equal(result.rankings[0].result, undefined)
+})
+
+test('prefere calculation.name e preserva variante e arma fornecidas pelo Akasha', () => {
+  const result = parseAkashaResponse({ data: [{ characterId: 10000060, calculations: {
+    fit: { name: 'Dano de Explosão Elemental', ranking: 12, outOf: 600, variant: '100% ER', weapon: { name: 'Aqua Simulacra' }, result: 12345 },
+  } }] }, UID, at())
+  assert.deepEqual(result.rankings[0], {
+    characterId: 10000060,
+    leaderboard: 'Dano de Explosão Elemental',
+    variant: '100% ER',
+    weaponName: 'Aqua Simulacra',
+    ranking: 12,
+    outOf: 600,
+    topPercent: 2,
+    result: 12345,
+  })
+  const imported = importAkashaSnapshotFromJson(UID, JSON.stringify(result))
+  assert.equal(imported.rankings[0].weaponName, 'Aqua Simulacra')
+})
+
+test('Top %, categoria, resultado, tiers e ordenacao usam somente dados reais', () => {
+  const resultPayload = { data: [{ characterId: 10000060, calculations: {
+    low: { ranking: 101, outOf: 2000, result: 98765.4321, leaderboardName: 'Aqua Simulacra · 100% ER' },
+    elite: { ranking: 1, outOf: 250, result: '1234.5', category: 'Burst' },
+  } }] }
+  const rankings = parseAkashaResponse(resultPayload, UID, at()).rankings
+  assert.equal(rankings[0].topPercent, 101 / 2000 * 100)
+  assert.equal(rankings[0].result, 98765.4321)
+  assert.equal(rankings[0].leaderboard, 'Aqua Simulacra · 100% ER')
+  assert.equal(rankings[1].result, 1234.5)
+  assert.ok(Math.abs(akashaTopPercent({ characterId: 1, leaderboard: 'x', ranking: 101, outOf: 2000 }) - 5.05) < Number.EPSILON * 10)
+  assert.equal(akashaCompetitiveTier(1), 'elite')
+  assert.equal(akashaCompetitiveTier(5), 'high')
+  assert.equal(akashaCompetitiveTier(10), 'competitive')
+  assert.equal(akashaCompetitiveTier(10.01), 'standard')
+  assert.equal(akashaCompetitiveTier(undefined), 'unranked')
+  assert.equal(akashaTopOneProgress(1), 100)
+  assert.equal(akashaTopOneProgress(100), 0)
+  assert.ok(Math.abs(akashaTopOneProgress(5) - ((100 - 5) / 99 * 100)) < Number.EPSILON * 10)
+  const sorted = sortAkashaRankings([
+    { characterId: 3, leaderboard: 'C', ranking: 50, outOf: 100 },
+    { characterId: 2, leaderboard: 'B', ranking: 1, outOf: 1000 },
+    { characterId: 1, leaderboard: 'A' },
+  ])
+  assert.deepEqual(sorted.map((item) => item.characterId), [2, 3, 1])
+  assert.equal(akashaTopPercent({ characterId: 4, leaderboard: 'D' }), undefined)
 })
 
 test('JSON válido sem rankings distingue ausência confirmada de schema inválido', () => {
@@ -107,6 +155,7 @@ test('falha armazenada também respeita TTL e GET não envia credenciais', async
   const reused = await queryAkasha(UID, { cached: failure, now: NOW + 1000, fetcher })
   assert.strictEqual(reused, failure)
   assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, `/.netlify/functions/akasha?uid=${UID}`)
   assert.equal(calls[0].options.method, 'GET')
   assert.deepEqual(calls[0].options.headers, { accept: 'application/json' })
   assert.equal(calls[0].options.credentials, undefined)
@@ -205,18 +254,54 @@ test('link público exige UID válido e os rótulos não misturam os eixos', () 
   assert.equal(akashaFetchStatusLabel('rate_limited_429', 429), 'Limite de requisições (HTTP 429)')
 })
 
-test('Atualizar Tudo continua independente do Akasha; consulta, cancelamento e perfil ficam na página Rankings', () => {
+test('Atualizar Tudo fica independente do Akasha e Rankings exibe snapshots válidos e estados atuais', () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
   const updateAll = app.slice(app.indexOf('async function updateAll()'), app.indexOf('async function updateEnkaForUid'))
   assert.doesNotMatch(updateAll, /Akasha|queryAkasha|updateAkasha/)
-  assert.match(app, /function updateAkasha\(\)[\s\S]*queryAkasha\(targetUid[\s\S]*signal: controller.signal/)
-  assert.match(app, /saveAkashaCacheForActiveUid\(current, current.activeUid, targetUid, result\)/)
+  assert.match(app, /function updateAkashaForUid\(targetUid: string, force = true\)[\s\S]*queryAkasha\(targetUid[\s\S]*signal: controller\.signal/)
+  assert.match(app, /function updateAkasha\(\)[\s\S]*updateAkashaForUid\(activeUid, true\)/)
+  assert.match(app, /saveAkashaCacheForActiveUid\(current, current\.activeUid, targetUid, result\)/)
   assert.match(app, /akashaProfileUrl\(activeUid\)/)
   assert.match(app, /dataState === 'empty_confirmed'/)
-  assert.match(app, /Dados anteriores disponíveis/)
-  assert.match(app, /Não foi possível conectar ao Akasha/)
-  assert.match(app, /A consulta encontrou uma falha de rede\. Nenhum ranking válido está disponível para este UID\./)
-  assert.match(app, /Última tentativa: \{formatAkashaTime\(cache\.lastAttemptAt\)\} · \{akashaAttemptSummary\(cache\)\}/)
+  assert.match(app, /function AkashaRankingsPage\([\s\S]*visibleAkashaSnapshot\(cache\)/)
+  assert.match(app, /snapshot\?\.rankings\.length \? <div className="akasha-ranking-list"/)
+  assert.match(app, /sortAkashaRankings\(snapshot\.rankings\)\.map/)
+  assert.match(app, /akasha-ranking-top tier-\$\{tier\}/)
   assert.match(app, /className="akasha-actions"[\s\S]*Atualizar Akasha[\s\S]*Abrir perfil no Akasha\.cv/)
-  assert.doesNotMatch(app, /akasha-query-meta[^\n]*akasha-profile-link/)
+  assert.match(app, /dataState === 'none'/)
+  assert.doesNotMatch(app, /updateAkashaForUid\(input\.uid/)
+  assert.match(app, /akasha-import-panel[\s\S]*open=\{!snapshot\?\.rankings\.length\}/)
+})
+test('manual JSON import accepts normalized and public Akasha payloads', () => {
+  const normalized = importAkashaSnapshotFromJson(UID, JSON.stringify({ uid: UID, snapshot: { uid: UID, fetchedAt: at(), status: 'available', rankings: [{ characterId: 10000060, leaderboard: 'Yelan ER', ranking: 12, outOf: 500, topPercent: 2.4 }] } }))
+  assert.equal(normalized.rankings[0].ranking, 12)
+  assert.equal(normalized.rankings[0].topPercent, 2.4)
+  const api = importAkashaSnapshotFromJson(UID, JSON.stringify(payload))
+  assert.equal(api.rankings.length, 3)
+  assert.equal(akashaCalculationsUrl(UID), `https://akasha.cv/api/getCalculationsForUser/${UID}`)
+  assert.equal(akashaCalculationsUrl('bad'), undefined)
+})
+
+test('manual JSON import rejects malformed, empty, wrong UID, and invalid rank fields', () => {
+  assert.throws(() => importAkashaSnapshotFromJson(UID, ''), /JSON/)
+  assert.throws(() => importAkashaSnapshotFromJson(UID, '{broken'), /JSON/)
+  assert.throws(() => importAkashaSnapshotFromJson(UID, JSON.stringify({ uid: OTHER_UID, rankings: [] })), /UID/)
+  assert.throws(() => importAkashaSnapshotFromJson(UID, JSON.stringify({ rankings: [{ characterId: 10000060, leaderboard: 'Yelan', ranking: 5, outOf: 4 }] })), /ranking/)
+  assert.throws(() => importAkashaSnapshotFromJson(UID, JSON.stringify({ rankings: [{ characterId: 10000060, ranking: 5, outOf: 10 }] })), /categoria|leaderboard/)
+})
+
+test('invalid import leaves old cache intact and Akasha is isolated from Enka and HoYoLAB', () => {
+  const workspace = emptyWorkspace()
+  const previousAkasha = { uid: UID, lastAttemptAt: at(), fetchStatus: 'success', snapshot: parseAkashaResponse(payload, UID, at()) }
+  const withSources = { ...workspace, dataByUid: { [UID]: { akasha: previousAkasha, enka: { uid: UID, characters: [], provenance: { source: 'enka', importedAt: at(), sourceLabel: 'Enka', uid: UID } }, hoyolab: { data: { statistics: { level: 50 } }, provenance: { source: 'hoyolab', importedAt: at(), sourceLabel: 'HoYoLAB', uid: UID } } } } }
+  assert.throws(() => {
+    const parsed = importAkashaSnapshotFromJson(UID, 'not-json')
+    saveAkashaCache(withSources, UID, { uid: UID, lastAttemptAt: at(), fetchStatus: 'success', snapshot: { ...parsed, fetchedAt: at() } })
+  })
+  assert.strictEqual(withSources.dataByUid[UID].akasha, previousAkasha)
+  const imported = importAkashaSnapshotFromJson(UID, JSON.stringify(payload))
+  const saved = saveAkashaCache(withSources, UID, { uid: UID, lastAttemptAt: at(), fetchStatus: 'success', snapshot: { ...imported, fetchedAt: at() } })
+  assert.equal(saved.dataByUid[UID].akasha.snapshot.rankings.length, 3)
+  assert.strictEqual(saved.dataByUid[UID].enka, withSources.dataByUid[UID].enka)
+  assert.strictEqual(saved.dataByUid[UID].hoyolab, withSources.dataByUid[UID].hoyolab)
 })

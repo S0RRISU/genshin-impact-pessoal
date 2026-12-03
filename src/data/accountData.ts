@@ -18,7 +18,10 @@ export type DataState<T> =
   | { status: 'error'; message: string }
 
 export type WishRecord = {
+  /** Stable local key. It may be derived for local-only imports; never use it as a cloud UIGF ID unless uigfWishId is present. */
   id: string
+  /** Exact external UIGF wish ID supplied by the source. Missing means the record is not eligible for cloud deduplication. */
+  uigfWishId?: string
   name: string
   time: string
   gachaType: string

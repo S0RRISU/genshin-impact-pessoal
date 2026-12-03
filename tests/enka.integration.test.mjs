@@ -85,7 +85,7 @@ test('personagem sem costumeId mantém a arte padrão', () => {
   const character = account.characters[0]
   assert.equal(character.costumeId, undefined)
   assert.equal(character.costumeArtUrl, undefined)
-  assert.equal(character.splashArtUrl, '/assets/characters/10000060/splash.png')
+  assert.equal(character.splashArtUrl, 'https://enka.network/ui/UI_Gacha_AvatarImg_Yelan.png')
 })
 
 test('costumeId conhecido só resolve quando personagem e catálogo coincidem', async () => {
@@ -94,7 +94,7 @@ test('costumeId conhecido só resolve quando personagem e catálogo coincidem', 
   const character = account.characters[0]
   assert.equal(character.costumeId, 206001)
   assert.equal(character.costumeArtUrl, 'https://enka.network/ui/UI_Costume_YelanCostumeSummer.png')
-  assert.equal(character.assetSources?.costume, 'Enka.Network · characters.json Costumes.art')
+  assert.match(character.assetSources?.costume ?? '', /Genshin UI.*arte de traje original.*CDN de assets/)
 
   const enkaCharacters = JSON.parse(await readFile(new URL('../public/data/enka/characters.json', import.meta.url), 'utf8'))
   assert.equal(enkaCharacters['10000060'].Costumes['206001'].avatarId, 10000060)
@@ -107,7 +107,7 @@ test('costumeId desconhecido é preservado sem trocar a arte padrão', () => {
   const character = account.characters[0]
   assert.equal(character.costumeId, '299999')
   assert.equal(character.costumeArtUrl, undefined)
-  assert.equal(character.splashArtUrl, '/assets/characters/10000060/splash.png')
+  assert.equal(character.splashArtUrl, 'https://enka.network/ui/UI_Gacha_AvatarImg_Yelan.png')
 })
 
 test('costume sem imagem segura ou associado a outro personagem mantém splash padrão', () => {
@@ -116,7 +116,7 @@ test('costume sem imagem segura ou associado a outro personagem mantém splash p
   const missingImage = mapEnkaApiData('123456789', raw, '2026-12-01T00:00:00.000Z', invalidImageCatalog).characters[0]
   assert.equal(missingImage.costumeId, 206001)
   assert.equal(missingImage.costumeArtUrl, undefined)
-  assert.equal(missingImage.splashArtUrl, '/assets/characters/10000060/splash.png')
+  assert.equal(missingImage.splashArtUrl, 'https://enka.network/ui/UI_Gacha_AvatarImg_Yelan.png')
 
   const wrongCharacterCatalog = { ...catalog, characters: { '10000060': { ...catalog.characters['10000060'], Costumes: { '206001': { avatarId: 10000014, art: 'UI_Costume_YelanCostumeSummer' } } } } }
   const mismatchedImage = mapEnkaApiData('123456789', raw, '2026-12-01T00:00:00.000Z', wrongCharacterCatalog).characters[0]
@@ -190,6 +190,27 @@ test('nome do elemento e valores zero/precisão são preservados', () => {
   assert.equal(character.stats?.attack, undefined)
   assert.equal(character.artifacts?.[0].mainStat?.value, 0)
   assert.equal(character.artifacts?.[0].substats?.[0].value, 0)
+})
+
+test('converte nível de reliquary Enka de 1–21 para aprimoramento real de +0–+20', () => {
+  const mapLevel = (rawLevel) => mapEnkaApiData('123456789', fixture({ avatarInfoList: [{ avatarID: 10000060, equipList: [
+    { itemId: `artifact-${rawLevel}`, reliquary: { level: rawLevel }, flat: { equipType: 'EQUIP_BRACER' } },
+  ] }] }), '2026-12-01T00:00:00.000Z', catalog).characters[0].artifacts[0].level
+  assert.equal(mapLevel(1), 0)
+  assert.equal(mapLevel(20), 19)
+  assert.equal(mapLevel(21), 20)
+  assert.equal(mapLevel(0), undefined)
+})
+
+test('resolve splash art pelo identificador oficial de UI_Gacha_AvatarImg no catálogo Enka', () => {
+  const testCatalog = {
+    ...catalog,
+    characters: { '10000888': { Element: 'Ice', SideIconName: 'UI_AvatarIcon_Side_TestCharacter' } },
+  }
+  const raw = fixture({ avatarInfoList: [{ avatarID: 10000888, equipList: [] }] })
+  const character = mapEnkaApiData('123456789', raw, '2026-12-01T00:00:00.000Z', testCatalog).characters[0]
+  assert.equal(character.splashArtUrl, 'https://enka.network/ui/UI_Gacha_AvatarImg_TestCharacter.png')
+  assert.match(character.assetSources.splash, /Genshin UI.*arte original.*CDN de assets/)
 })
 
 test('reimportação substitui a mesma fonte/UID; armazenamento recarregado mantém dados', () => {

@@ -19,6 +19,12 @@ const provenance = (source, uid, importedAt = '2026-12-01T00:00:00.000Z') => ({ 
 const enka = (uid, characters) => ({ uid, characters, provenance: provenance('enka', uid), rawSourcePayload: { playerInfo: { uid } } })
 const wish = (uid, records) => ({ uid, records, provenance: provenance('uigf', uid) })
 
+test('novo UID sem resposta Enka mantem nickname vazio e estado pendente', () => {
+  const workspace = addGameAccount(emptyWorkspace(), { uid: '900000001', region: 'TW_HK_MO' }, '2026-01-01T00:00:00.000Z', 'pending')
+  assert.equal(workspace.accounts[0].nickname, '')
+  assert.equal(workspace.accounts[0].sourceStatus.enka.outcome, 'pending')
+})
+
 test('multi-conta ativa troca UID sem compartilhar dados hoYoLAB ou personagens', () => {
   let workspace = emptyWorkspace()
   workspace = addGameAccount(workspace, { uid: '900000001', region: 'America', nickname: 'SORRISU' }, '2026-01-01T00:00:00.000Z', 'main')
@@ -46,7 +52,8 @@ test('migração copia dados legados por UID e não muda o valor serializado leg
   const workspace = migrateLegacyWorkspace(serialized, JSON.stringify([{ uid: '900000001', at: '2026-01-01T00:00:00.000Z', outcome: 'imported' }]))
   assert.equal(workspace.accounts[0].uid, '900000001')
   assert.equal(workspace.dataByUid['900000001'].enka.characters[0].id, 'yelan')
-  assert.equal(workspace.accounts[0].sourceStatus.enka.outcome, 'imported')
+  assert.equal(workspace.accounts[0].nickname, '')
+  assert.equal(workspace.accounts[0].sourceStatus.enka.outcome, 'pending')
   assert.equal(workspace.history[0].uid, '900000001')
   assert.equal(JSON.stringify([legacyAccount]), serialized)
 })

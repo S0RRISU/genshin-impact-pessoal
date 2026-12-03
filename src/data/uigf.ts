@@ -31,6 +31,12 @@ function hasIdentifier(value: unknown): boolean {
     || (typeof value === 'number' && Number.isFinite(value))
 }
 
+function officialWishId(value: unknown): string | undefined {
+  if (typeof value === 'string' && /^\d{1,19}$/.test(value.trim())) return value.trim()
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)
+  return undefined
+}
+
 function isWishRow(value: unknown): value is WishRow {
   if (!isRecord(value)) return false
   const hasType = ['string', 'number'].includes(typeof value.gacha_type)
@@ -60,16 +66,24 @@ function makeUigfRecords(rows: WishRow[], uid: string | undefined, provenance: P
   const occurrences = new Map<string, number>()
   return rows.map((row) => {
     const name = typeof row.name === 'string' ? row.name : `ID ${String(row.item_id)}`
-    const type = row.uigf_gacha_type ?? row.gacha_type
-    const externalId = hasIdentifier(row.id) ? String(row.id) : undefined
+    const type = row.gacha_type ?? row.uigf_gacha_type
+    const bannerType = row.uigf_gacha_type ?? type
+    const externalId = typeof row.id === 'string' && row.id.trim() ? row.id.trim()
+      : typeof row.id === 'number' && Number.isSafeInteger(row.id) && row.id > 0 ? String(row.id) : undefined
+    const officialId = officialWishId(row.id)
     const identity = externalId ?? JSON.stringify([row.time, type, row.item_id ?? name, row.rank_type ?? null])
     return {
       id: externalId ?? stableOccurrenceId(`uigf:${uid ?? 'unassigned'}`, identity, occurrences),
+      ...(officialId ? { uigfWishId: officialId } : {}),
       name,
       time: row.time as string,
       gachaType: String(type),
+      ...(bannerType !== undefined ? { banner: String(bannerType) } : {}),
       rarity: typeof row.rank_type === 'string' && /^\d+$/.test(row.rank_type) ? Number(row.rank_type) : typeof row.rank_type === 'number' ? row.rank_type : null,
       ...(hasIdentifier(row.item_id) ? { itemId: String(row.item_id) } : {}),
+      ...(typeof row.item_type === 'string' ? { itemType: row.item_type } : typeof row.itemType === 'string' ? { itemType: row.itemType } : {}),
+      ...(typeof row.pity === 'number' || typeof row.pity === 'string' ? { pity: row.pity } : {}),
+      sourceMetadata: primitiveMetadata(row),
       provenance,
     }
   })

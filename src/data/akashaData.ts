@@ -16,10 +16,14 @@ export type AkashaRanking = {
   characterId: number
   leaderboard: string
   variant?: string
+  /** Optional equipment name when the Akasha calculation payload provides it. */
+  weaponName?: string
   ranking?: number
   outOf?: number
-  /** Only populated from an explicit Top% property. */
+  /** Derived only from the real ranking/outOf pair or preserved from an explicit API field. */
   topPercent?: number
+  /** Akasha simulation score/result, included only when supplied as a finite number. */
+  result?: number
 }
 
 export type AkashaSuccessSnapshot = {
@@ -61,11 +65,13 @@ function validSnapshot(value: unknown, uid: string): value is AkashaSuccessSnaps
     return Number.isSafeInteger(item.characterId) && Number(item.characterId) > 0
       && typeof item.leaderboard === 'string'
       && (item.variant === undefined || typeof item.variant === 'string')
+      && (item.weaponName === undefined || typeof item.weaponName === 'string')
       && (item.ranking === undefined || Number.isSafeInteger(item.ranking) && Number(item.ranking) > 0)
       && (item.outOf === undefined || Number.isSafeInteger(item.outOf) && Number(item.outOf) > 0)
       && hasRanking === hasOutOf
       && (!hasRanking || Number(item.ranking) <= Number(item.outOf))
-      && (item.topPercent === undefined || typeof item.topPercent === 'number' && item.topPercent >= 0 && item.topPercent <= 100)
+      && (item.topPercent === undefined || typeof item.topPercent === 'number' && Number.isFinite(item.topPercent) && item.topPercent >= 0 && item.topPercent <= 100)
+      && (item.result === undefined || typeof item.result === 'number' && Number.isFinite(item.result))
   })
 }
 

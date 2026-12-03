@@ -1,7 +1,30 @@
 import type { ImportedAccountCharacter, ImportedWeapon, Provenance } from './accountData'
 
 type RecordValue = Record<string, unknown>
-export type CharacterCatalogEntry = { name?: string; element?: string; nation?: string }
+export type CharacterCatalogEntry = {
+  name?: string
+  element?: string
+  nation?: string
+  sideIconName?: string
+  portraitIconName?: string
+  splashIconName?: string
+  SideIconName?: string
+}
+
+const GAME_ASSET_BASE = 'https://enka.network/ui/'
+
+function gameAssetUrl(iconName: unknown): string | undefined {
+  return typeof iconName === 'string' && /^UI_[A-Za-z0-9_]+$/.test(iconName)
+    ? `${GAME_ASSET_BASE}${iconName}.png`
+    : undefined
+}
+
+function characterAssetNames(entry?: CharacterCatalogEntry) {
+  const side = entry?.sideIconName ?? entry?.SideIconName
+  const portrait = entry?.portraitIconName ?? (side?.startsWith('UI_AvatarIcon_Side_') ? side.replace('UI_AvatarIcon_Side_', 'UI_AvatarIcon_') : undefined)
+  const splash = entry?.splashIconName ?? (side?.startsWith('UI_AvatarIcon_Side_') ? side.replace('UI_AvatarIcon_Side_', 'UI_Gacha_AvatarImg_') : undefined)
+  return { portrait: gameAssetUrl(portrait), splash: gameAssetUrl(splash) }
+}
 
 function record(value: unknown): RecordValue | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as RecordValue : undefined
@@ -55,6 +78,46 @@ function baseWeapon(value: unknown, uid: string, provenance: Provenance): Import
   }
 }
 
+function artifactStat(value: unknown): { name: string; value: number } | undefined {
+  const raw = record(value)
+  if (!raw) return undefined
+  const name = first(raw, 'name', 'field', 'prop_name', 'property_type', 'propertyType', 'propType', 'type')
+  const amount = numeric(first(raw, 'value', 'val', 'prop_value', 'property_value', 'propertyValue'))
+  return typeof name === 'string' && name.trim() && amount !== undefined ? { name: name.trim(), value: amount } : undefined
+}
+
+function baseArtifacts(value: unknown, uid: string, provenance: Provenance): ImportedAccountCharacter['artifacts'] {
+  if (!Array.isArray(value)) return undefined
+  return value.flatMap((item) => {
+    const raw = record(item)
+    if (!raw) return []
+    const nestedSet = record(first(raw, 'set', 'artifact_set'))
+    const idValue = first(raw, 'id', 'artifact_id', 'relic_id', 'reliquary_id')
+    const nameValue = first(raw, 'name', 'name_mi18n')
+    const id = characterId(idValue) ?? (typeof nameValue === 'string' && nameValue.trim() ? `hoyolab-${nameValue.trim()}` : undefined)
+    const name = typeof nameValue === 'string' && nameValue.trim() ? nameValue.trim() : undefined
+    if (!id || !name) return []
+    const mainStat = artifactStat(first(raw, 'main_attr', 'mainStat', 'main_stat', 'main_property', 'mainProperty', 'reliquaryMainstat'))
+    const rawSubstats = first(raw, 'sub_attr', 'substats', 'sub_stats', 'sub_property_list', 'subPropertyList', 'reliquarySubstats')
+    const substats = Array.isArray(rawSubstats) ? rawSubstats.flatMap((stat) => artifactStat(stat) ?? []) : []
+    const setValue = first(raw, 'set_name', 'setName') ?? (nestedSet ? first(nestedSet, 'name', 'name_mi18n') : undefined)
+    const icon = imageUrl(first(raw, 'icon', 'icon_url', 'iconUrl'))
+    const slotValue = first(raw, 'slot', 'pos', 'equipType', 'equip_type')
+    const level = numeric(first(raw, 'level', 'enhancement', 'enhance_level'))
+    return [{
+      id,
+      name,
+      ...(level !== undefined ? { level } : {}),
+      ...(icon ? { iconUrl: icon } : {}),
+      ...(typeof slotValue === 'string' && slotValue.trim() ? { slot: slotValue } : {}),
+      ...(typeof setValue === 'string' && setValue.trim() ? { setName: setValue.trim() } : {}),
+      ...(mainStat ? { mainStat } : {}),
+      ...(substats.length ? { substats } : {}),
+      provenance: { ...provenance, uid, externalId: id },
+    }]
+  })
+}
+
 function baseCharacter(value: unknown, uid: string, provenance: Provenance, catalog: Record<string, CharacterCatalogEntry>): ImportedAccountCharacter | undefined {
   const raw = record(value)
   if (!raw) return undefined
@@ -67,8 +130,9 @@ function baseCharacter(value: unknown, uid: string, provenance: Provenance, cata
   const rarity = numeric(first(raw, 'rarity'))
   const friendship = numeric(first(raw, 'friendship', 'fetter'))
   const constellation = numeric(first(raw, 'constellation', 'actived_constellation_num'))
-  const icon = imageUrl(first(raw, 'icon', 'avatarUrl'))
+  const assets = characterAssetNames(catalogEntry)
   const weapon = baseWeapon(first(raw, 'weapon'), uid, provenance)
+  const artifacts = baseArtifacts(first(raw, 'artifacts', 'relics', 'reliquaries', 'artifact_list', 'artifactList'), uid, provenance)
   const element = normalizedElement(first(raw, 'element')) ?? catalogEntry?.element
   return {
     id,
@@ -79,9 +143,15 @@ function baseCharacter(value: unknown, uid: string, provenance: Provenance, cata
     ...(constellation !== undefined ? { constellation } : {}),
     ...(element ? { element } : {}),
     ...(typeof catalogEntry?.nation === 'string' && catalogEntry.nation.trim() ? { nation: catalogEntry.nation } : {}),
-    ...(icon ? { avatarUrl: icon } : {}),
+    ...(assets.portrait ? { avatarUrl: assets.portrait } : {}),
+    ...(assets.splash ? { splashArtUrl: assets.splash } : {}),
+    ...(assets.portrait || assets.splash ? { assetSources: {
+      ...(assets.portrait ? { avatar: 'Genshin UI · retrato original · CDN de assets' } : {}),
+      ...(assets.splash ? { splash: 'Genshin UI · arte original · CDN de assets' } : {}),
+    } } : {}),
     ...(weapon ? { weapon } : {}),
     ...(weapon ? { baseWeapon: weapon } : {}),
+    ...(artifacts?.length ? { artifacts } : {}),
     hasDetailedBuild: false,
     sourceProvenance: { hoyolab: { ...provenance, uid, externalId: id } },
     provenance: { ...provenance, uid, externalId: id },
@@ -107,9 +177,26 @@ export function mergeAccountCharacters(
     const nested = object ? first(object, 'list', 'characters', 'avatars') : undefined
     return Array.isArray(nested) ? nested : []
   })()
-  const bases = roster.length
-    ? roster.map((item) => baseCharacter(item, uid, hoyolabSource, catalog)).filter((item): item is ImportedAccountCharacter => Boolean(item))
-    : []
+  const basesById = new Map<string, ImportedAccountCharacter>()
+  for (const item of roster) {
+    const base = baseCharacter(item, uid, hoyolabSource, catalog)
+    if (!base) continue
+    const prior = basesById.get(base.id)
+    basesById.set(base.id, prior ? {
+      ...prior,
+      ...base,
+      level: base.level ?? prior.level,
+      rarity: base.rarity ?? prior.rarity,
+      friendship: base.friendship ?? prior.friendship,
+      constellation: base.constellation ?? prior.constellation,
+      avatarUrl: base.avatarUrl ?? prior.avatarUrl,
+      splashArtUrl: base.splashArtUrl ?? prior.splashArtUrl,
+      weapon: base.weapon ?? prior.weapon,
+      baseWeapon: base.baseWeapon ?? prior.baseWeapon,
+      artifacts: base.artifacts?.length ? base.artifacts : prior.artifacts,
+    } : base)
+  }
+  const bases = [...basesById.values()]
   const enkaById = new Map<string, ImportedAccountCharacter>()
   for (const character of enkaRows ?? []) {
     if (character.provenance.uid && character.provenance.uid !== uid) continue
@@ -132,10 +219,17 @@ export function mergeAccountCharacters(
       friendship: base.friendship,
       constellation: base.constellation ?? detailed.constellation,
       element: detailed.element ?? base.element,
-      avatarUrl: detailed.avatarUrl ?? base.avatarUrl,
+      // Art is presentation metadata from the local game catalog. Prefer it over
+      // stale provider URLs so cards look identical for HoYoLAB and Enka rows.
+      avatarUrl: base.avatarUrl ?? detailed.avatarUrl,
+      splashArtUrl: base.splashArtUrl ?? detailed.splashArtUrl,
+      costumeArtUrl: detailed.costumeArtUrl,
+      assetSources: { ...detailed.assetSources, ...base.assetSources },
       weapon: detailed.weapon ?? hoyolabWeapon,
       baseWeapon: hoyolabWeapon,
-      artifacts: detailed.artifacts,
+      // A partial Enka row must not erase artifacts already received from the
+      // roster source. Prefer a non-empty Enka showcase when it exists.
+      artifacts: detailed.artifacts?.length ? detailed.artifacts : base.artifacts,
       hasDetailedBuild: Boolean(detailed.weapon || detailed.artifacts?.length || detailed.stats),
       sourceProvenance: {
         hoyolab: base.sourceProvenance?.hoyolab,

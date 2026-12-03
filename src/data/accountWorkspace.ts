@@ -15,6 +15,7 @@ export type GameAccount = {
   uid: string
   region?: GameRegion
   nickname: string
+  adventureRank?: number
   createdAt: string
   updatedAt?: string
   hoyolabAccountKey?: string
@@ -86,6 +87,7 @@ function validAccount(value: unknown): value is GameAccount {
     && typeof value.uid === 'string'
     && /^\d{6,12}$/.test(value.uid)
     && typeof value.nickname === 'string'
+    && (value.adventureRank === undefined || (typeof value.adventureRank === 'number' && Number.isInteger(value.adventureRank)))
     && typeof value.createdAt === 'string'
     && (value.region === undefined || isRegion(value.region))
 }
@@ -163,7 +165,7 @@ export function migrateLegacyWorkspace(legacySerialized: string | null, historyS
             workspace.dataByUid[uid].legacyImports = [...(workspace.dataByUid[uid].legacyImports ?? []), imported]
           }
           if (!workspace.accounts.some((account) => account.uid === uid)) {
-            workspace.accounts.push({ id: `legacy-${uid}`, uid, nickname: imported.nickname || `UID ${uid}`, createdAt: imported.provenance.importedAt || now, updatedAt: imported.provenance.lastUpdated, ...(imported.provenance.source === 'enka' ? { sourceStatus: { enka: { outcome: 'imported' as const, at: imported.provenance.importedAt || now } } } : {}) })
+            workspace.accounts.push({ id: `legacy-${uid}`, uid, nickname: imported.nickname?.trim() ?? '', createdAt: imported.provenance.importedAt || now, updatedAt: imported.provenance.lastUpdated, ...(imported.provenance.source === 'enka' ? { sourceStatus: { enka: { outcome: imported.nickname?.trim() ? 'imported' as const : 'pending' as const, at: imported.provenance.importedAt || now } } } : {}) })
           }
         }
       }
@@ -192,11 +194,12 @@ export function migrateLegacyWorkspace(legacySerialized: string | null, historyS
   return workspace
 }
 
-export function addGameAccount(workspace: AccountWorkspace, input: { uid: string; region: GameRegion; nickname: string }, now = new Date().toISOString(), id = createStableId()): AccountWorkspace {
+export function addGameAccount(workspace: AccountWorkspace, input: { uid: string; region: GameRegion; nickname?: string; adventureRank?: number }, now = new Date().toISOString(), id = createStableId()): AccountWorkspace {
   const uid = input.uid.trim()
   if (!/^\d{6,12}$/.test(uid)) throw new Error('O UID deve conter de 6 a 12 dígitos.')
   if (workspace.accounts.some((account) => account.uid === uid)) throw new Error('Este UID já está cadastrado.')
-  const account: GameAccount = { id, uid, region: input.region, nickname: input.nickname.trim() || `UID ${uid}`, createdAt: now }
+  const nickname = input.nickname?.trim() ?? ''
+  const account: GameAccount = { id, uid, region: input.region, nickname, ...(input.adventureRank !== undefined ? { adventureRank: input.adventureRank } : {}), createdAt: now, sourceStatus: { enka: { outcome: 'pending', at: now, message: 'Aguardando consulta do perfil público Enka.' } } }
   return { ...workspace, accounts: [...workspace.accounts, account], activeUid: workspace.activeUid ?? uid }
 }
 
@@ -209,7 +212,7 @@ export function selectActiveUid(workspace: AccountWorkspace, uid: string): Accou
   return { ...workspace, activeUid: uid }
 }
 
-export function updateGameAccount(workspace: AccountWorkspace, uid: string, patch: Partial<Pick<GameAccount, 'nickname' | 'region' | 'hoyolabAccountKey' | 'updatedAt'>>): AccountWorkspace {
+export function updateGameAccount(workspace: AccountWorkspace, uid: string, patch: Partial<Pick<GameAccount, 'nickname' | 'region' | 'adventureRank' | 'sourceStatus' | 'hoyolabAccountKey' | 'updatedAt'>>): AccountWorkspace {
   if (!workspace.accounts.some((account) => account.uid === uid)) throw new Error('A conta selecionada não existe.')
   return { ...workspace, accounts: workspace.accounts.map((account) => account.uid === uid ? { ...account, ...patch } : account) }
 }
@@ -282,7 +285,7 @@ export function saveAkashaCacheForActiveUid(workspace: AccountWorkspace, activeU
 }
 
 export function mergeWishArchives(existing: WishArchive | undefined, incoming: WishArchive, uid: string): WishArchive {
-  const key = (record: WishArchive['records'][number]) => record.id || [uid, record.time, record.gachaType, record.name, record.rarity].join('|')
+  const key = (record: WishArchive['records'][number]) => record.uigfWishId || record.id || [uid, record.time, record.gachaType, record.name, record.rarity].join('|')
   const byKey = new Map((existing?.records ?? []).map((record) => [key(record), record]))
   for (const record of incoming.records) byKey.set(key(record), record)
   const records = [...byKey.values()].sort((a, b) => Date.parse(a.time) - Date.parse(b.time))

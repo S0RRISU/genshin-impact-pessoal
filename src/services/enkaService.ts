@@ -2,12 +2,13 @@ import type { Account, Artifact, Character, Provenance, UnmappedCharacterRecord,
 
 const ENKA_FUNCTION_URL = '/.netlify/functions/enka'
 const ENKA_ASSET_URL = 'https://enka.network/ui/'
+const GAME_ASSET_BASE = 'https://enka.network/ui/'
 const CLIENT_CACHE_PREFIX = 'sorrisu:enka:uid:v2:'
 
 type JsonRecord = Record<string, unknown>
 type CostumeCatalogEntry = { avatarId?: number | string; art?: string }
 type CharacterCatalogEntry = { Element?: string; NameTextMapHash?: number; SideIconName?: string; Costumes?: Record<string, CostumeCatalogEntry> }
-type SupplementalCharacterEntry = { name: string; element?: string; nation?: string; sideIconName?: string; splashIconName?: string }
+type SupplementalCharacterEntry = { name: string; element?: string; nation?: string; sideIconName?: string; portraitIconName?: string; splashIconName?: string }
 export type EnkaCatalog = { characters: Record<string, CharacterCatalogEntry>; loc: Record<string, Record<string, string>>; supplemental: Record<string, SupplementalCharacterEntry> }
 
 const ELEMENTS: Record<string, string> = {
@@ -15,11 +16,6 @@ const ELEMENTS: Record<string, string> = {
   Electric: 'Electro', Electro: 'Electro', Ice: 'Cryo', Frost: 'Cryo', Cryo: 'Cryo',
   Wind: 'Anemo', Anemo: 'Anemo', Rock: 'Geo', Geo: 'Geo',
 }
-const LOCAL_CHARACTER_ASSETS: Record<string, { avatar: string; splash: string }> = {
-  '10000060': { avatar: '/assets/characters/10000060/avatar.png', splash: '/assets/characters/10000060/splash.png' },
-  '10000126': { avatar: '/assets/characters/10000126/avatar.png', splash: '/assets/characters/10000126/splash.png' },
-}
-
 export type EnkaPreview = {
   account: Account
   fetchedAt: string
@@ -82,13 +78,17 @@ function makeIconUrl(icon: unknown): string | undefined {
   return `${ENKA_ASSET_URL}${icon}.png`
 }
 
+function makeGameAssetUrl(icon: unknown): string | undefined {
+  return typeof icon === 'string' && /^UI_[A-Za-z0-9_]+$/.test(icon) ? `${GAME_ASSET_BASE}${icon}.png` : undefined
+}
+
 function resolveCostumeArtUrl(costumeId: number | string | undefined, characterId: string, entry?: CharacterCatalogEntry): string | undefined {
   if (costumeId === undefined) return undefined
   const key = String(costumeId).trim()
   if (!/^\d+$/.test(key)) return undefined
   const costume = entry?.Costumes?.[key]
   if (!costume || String(costume.avatarId ?? '').split('-')[0] !== characterId) return undefined
-  return makeIconUrl(costume.art)
+  return makeGameAssetUrl(costume.art)
 }
 
 async function loadCatalog(): Promise<EnkaCatalog> {
@@ -144,7 +144,8 @@ function mapArtifact(raw: unknown, uid: string, importedAt: string, loc: Record<
   return {
     id: itemId || `artifact-${uid}-${importedAt}`,
     name: name ?? 'Nome do artefato indisponível',
-    level: finiteNumber(artifactData.level),
+    // Enka reliquary.level is one-based: 1 means +0, 21 means +20.
+    level: (() => { const value = finiteNumber(artifactData.level); return value !== undefined && Number.isInteger(value) && value >= 1 && value <= 21 ? value - 1 : undefined })(),
     iconUrl,
     slot: typeof flat.equipType === 'string' ? flat.equipType : undefined,
     setName,
@@ -202,13 +203,14 @@ function mapCharacter(raw: JsonRecord, avatarMetadataById: Map<string, ShowcaseA
   const equipment = Array.isArray(raw.equipList) ? raw.equipList : []
   const weapon = equipment.map((item) => mapWeapon(item, uid, importedAt, catalog.loc.pt)).find((item) => item !== undefined)
   const artifacts = equipment.map((item) => mapArtifact(item, uid, importedAt, catalog.loc.pt)).filter((item): item is Artifact => item !== undefined)
-  const localAssets = LOCAL_CHARACTER_ASSETS[id] ?? LOCAL_CHARACTER_ASSETS[baseId]
   const avatarMetadata = avatarMetadataById.get(id) ?? avatarMetadataById.get(baseId)
   const costumeId = avatarMetadata?.costumeId
   const costumeArtUrl = resolveCostumeArtUrl(costumeId, baseId, entry)
   const avatarIconName = supplemental?.sideIconName ?? entry?.SideIconName
-  const avatarUrl = localAssets?.avatar ?? makeIconUrl(avatarIconName)
-  const splashArtUrl = localAssets?.splash ?? `https://raw.githubusercontent.com/ScobbleQ/HoYo-Assets/main/genshin/splash/${encodeURIComponent(baseId)}.png`
+  const portraitIconName = supplemental?.portraitIconName ?? (avatarIconName?.startsWith('UI_AvatarIcon_Side_') ? avatarIconName.replace('UI_AvatarIcon_Side_', 'UI_AvatarIcon_') : undefined)
+  const splashIconName = supplemental?.splashIconName ?? (avatarIconName?.startsWith('UI_AvatarIcon_Side_') ? avatarIconName.replace('UI_AvatarIcon_Side_', 'UI_Gacha_AvatarImg_') : undefined)
+  const avatarUrl = makeGameAssetUrl(portraitIconName)
+  const splashArtUrl = makeGameAssetUrl(splashIconName)
   const elementIconUrl = element ? `/assets/elements/${element.toLowerCase()}.png` : undefined
   return {
     id,
@@ -221,9 +223,9 @@ function mapCharacter(raw: JsonRecord, avatarMetadataById: Map<string, ShowcaseA
     avatarUrl,
     splashArtUrl,
     assetSources: {
-      ...(avatarUrl ? { avatar: localAssets?.avatar ? 'Enka.Network · UI_AvatarIcon_Side' : 'Enka.Network · SideIconName' } : {}),
-      ...(splashArtUrl ? { splash: localAssets?.splash ? 'Enka.Network · UI_Gacha_AvatarImg' : 'ScobbleQ/HoYo-Assets · ID numérico' } : {}),
-      ...(costumeArtUrl ? { costume: 'Enka.Network · characters.json Costumes.art' } : {}),
+      ...(avatarUrl ? { avatar: 'Genshin UI · retrato original · CDN de assets' } : {}),
+      ...(splashArtUrl ? { splash: 'Genshin UI · arte original · CDN de assets' } : {}),
+      ...(costumeArtUrl ? { costume: 'Genshin UI · arte de traje original · CDN de assets' } : {}),
       ...(elementIconUrl ? { element: 'CMHopeSunshine/GenshinWikiMap · resources/icon' } : {}),
     },
     stats: mapStats(raw.fightPropMap, element),
@@ -271,6 +273,7 @@ export function mapEnkaApiData(uid: string, apiData: unknown, importedAt: string
   return {
     uid,
     nickname: !profileUnavailable && typeof playerInfo?.nickname === 'string' && playerInfo.nickname !== '???' ? playerInfo.nickname : undefined,
+    adventureRank: !profileUnavailable ? finiteNumber(playerInfo?.level) : undefined,
     worldLevel: !profileUnavailable ? finiteNumber(playerInfo?.worldLevel) : undefined,
     finishAchievementCount: !profileUnavailable ? finiteNumber(playerInfo?.finishAchievementNum) : undefined,
     profileUnavailable,
@@ -303,10 +306,11 @@ export async function refreshImportedAccountMetadata(account: Account): Promise<
       unmapped.push({ avatarId: character.id, reason: 'missing_name', rawKind: 'legacy-mapped-record', detectedAt: new Date().toISOString(), raw: character as unknown as JsonRecord })
       continue
     }
-    const localAssets = LOCAL_CHARACTER_ASSETS[character.id] ?? LOCAL_CHARACTER_ASSETS[baseId]
     const iconName = supplemental?.sideIconName ?? entry?.SideIconName
-    const avatarUrl = localAssets?.avatar ?? makeIconUrl(iconName)
-    const splashArtUrl = localAssets?.splash ?? `https://raw.githubusercontent.com/ScobbleQ/HoYo-Assets/main/genshin/splash/${encodeURIComponent(baseId)}.png`
+    const portraitIconName = supplemental?.portraitIconName ?? (iconName?.startsWith('UI_AvatarIcon_Side_') ? iconName.replace('UI_AvatarIcon_Side_', 'UI_AvatarIcon_') : undefined)
+    const splashIconName = supplemental?.splashIconName ?? (iconName?.startsWith('UI_AvatarIcon_Side_') ? iconName.replace('UI_AvatarIcon_Side_', 'UI_Gacha_AvatarImg_') : undefined)
+    const avatarUrl = makeGameAssetUrl(portraitIconName)
+    const splashArtUrl = makeGameAssetUrl(splashIconName)
     const element = normalizeElement(entry?.Element ?? supplemental?.element ?? character.element)
     const costumeArtUrl = resolveCostumeArtUrl(character.costumeId, baseId, entry)
     characters.push({
@@ -314,9 +318,9 @@ export async function refreshImportedAccountMetadata(account: Account): Promise<
       avatarUrl, splashArtUrl, costumeArtUrl,
       assetSources: {
         ...character.assetSources,
-        ...(avatarUrl ? { avatar: localAssets?.avatar ? 'Enka.Network · UI_AvatarIcon_Side' : 'Enka.Network · SideIconName' } : {}),
-        ...(splashArtUrl ? { splash: localAssets?.splash ? 'Enka.Network · UI_Gacha_AvatarImg' : 'ScobbleQ/HoYo-Assets · ID numérico' } : {}),
-        ...(costumeArtUrl ? { costume: 'Enka.Network · characters.json Costumes.art' } : { costume: undefined }),
+        ...(avatarUrl ? { avatar: 'Genshin UI · retrato original · CDN de assets' } : {}),
+        ...(splashArtUrl ? { splash: 'Genshin UI · arte original · CDN de assets' } : {}),
+        ...(costumeArtUrl ? { costume: 'Genshin UI · arte de traje original · CDN de assets' } : { costume: undefined }),
         ...(element ? { element: 'CMHopeSunshine/GenshinWikiMap · resources/icon' } : {}),
       },
     })

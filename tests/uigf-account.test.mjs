@@ -9,6 +9,16 @@ test('UIGF identifica UID no info e nos registros', () => {
   assert.equal(archive.records[0].provenance.uid, '900000001')
 })
 
+test('UIGF preserva o ID oficial separado da chave local e não promove IDs ausentes', () => {
+  const archive = parseWishArchive(JSON.stringify({ info: { uigf_version: 'v3.0', uid: '900000001' }, list: [
+    { id: '1823456789012345678', name: 'Item real', item_id: '1001', item_type: 'Weapon', time: '2026-01-01 00:00:00', gacha_type: '301', rank_type: '4' },
+    { name: 'Registro legado', item_id: '1002', item_type: 'Weapon', time: '2026-01-02 00:00:00', gacha_type: '301', rank_type: '3' },
+  ] }), 'ids.json')
+  assert.equal(archive.records[0].uigfWishId, '1823456789012345678')
+  assert.equal(archive.records[1].uigfWishId, undefined)
+  assert.notEqual(archive.records[1].id, archive.records[0].uigfWishId)
+})
+
 test('UIGF rejeita UID conflitante e UID malformado para impedir mistura entre contas', () => {
   const base = { info: { uigf_version: 'v4.0', uid: '900000001' }, list: [{ name: 'A', time: '2026-01-01', gacha_type: '301', uid: '800000001' }] }
   assert.throws(() => parseWishArchive(JSON.stringify(base), 'mixed.json'), /mais de um UID/)

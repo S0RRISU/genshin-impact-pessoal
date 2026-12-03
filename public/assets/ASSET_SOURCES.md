@@ -18,6 +18,8 @@ The seven files in `elements/` are copies of the official elemental symbols dist
 
 ## Character assets
 
+The entries below document the earlier Stage A audit and local copies. They are retained as provenance records; the current interface resolves character portraits and full art through the unified asset patterns documented at the end of this file.
+
 | Character ID | Local files | Enka UI asset identifier |
 | --- | --- | --- |
 | `10000060` (Yelan) | `characters/10000060/avatar.png`, `splash.png` | `UI_AvatarIcon_Side_Yelan`, `UI_Gacha_AvatarImg_Yelan` |
@@ -55,6 +57,24 @@ The initial layer candidates were inspected with their alpha channel composited 
 | Mavuika (`10000106`) | ID-based PNG from [ScobbleQ/HoYo-Assets](https://github.com/ScobbleQ/HoYo-Assets/blob/main/genshin/splash/10000106.png); the character is visible in a motorcycle composition with surrounding silhouettes and large scene effects. The motorcycle artwork reaches the image edge. No text or frame was found. The remote candidate was inspected but not copied into the project. | Keep the current splash-art fallback at its existing scale. The image is scene-bound and does not give the character enough independent space for an enlarged foreground layer. A cleaner verified original render is still needed. |
 
 The Enka CDN/catalog identifier is the source for the local Yelan and Zibai splash files; the Mavuika candidate comes from a community mirror of game artwork, not from Enka's documented UI image endpoint. These repositories and mirrors document asset origin, but do not grant a reuse license for HoYoverse artwork. SORRISU is a personal, non-commercial project; before public or commercial distribution, review HoYoverse's [fan-made content guidelines](https://support.hoyoverse.com/hc/en-us/articles/51005649400729-What-are-the-guidelines-for-creating-and-selling-fan-made-content) and [Genshin Impact terms](https://genshin.hoyoverse.com/en-us/company/terms). No permission for redistribution is asserted here.
+
+## Unified character artwork used by the interface
+
+Character images are resolved from the local numeric character catalog, never from image URLs contained in Enka or HoYoLAB account payloads. The interface uses the Enka UI asset CDN, `https://enka.network/ui/`, only to serve original Genshin UI files identified by the local catalogs. This is independent of the account-data providers and does not use their profile thumbnails:
+
+| UI surface | Asset pattern | Use |
+| --- | --- | --- |
+| Character cards, overview roster, ranking rows | `UI_AvatarIcon_<Character>.png` | Portrait/face image only |
+| Overview highlight, selected character sheet, expanded Akasha build | `UI_Gacha_AvatarImg_<Character>.png` | Full official in-game character artwork |
+| Confirmed equipped costume | `UI_Costume_....png` | Only when Enka costume ID matches the local costume catalog |
+
+The asset names come from the checked-in game character catalogs (`data/enka/characters.json` and `data/characters/catalog.json`); additional exact UI identifiers are cross-referenced against [genshin-db's image identifier list](https://github.com/theBowja/genshin-db/blob/main/scripts/imagelist/imagesAll.json). A missing identifier or failed image displays a neutral pending-asset state; it does not fall back to an element symbol, an account-provider thumbnail, or another character image. The CDN mirrors original game files; the artwork remains HoYoverse property. The Yelan, Mavuika, Arlecchino and Zibai portrait/full-art identifiers have been checked, and the transparent full-art examples have real alpha pixels. Not every newest identifier has been individually fetched from this environment, so the UI's image-error fallback remains active.
+
+### Layered artwork composition
+
+The Overview, character sheet and expanded Akasha card place the selected character's original full-art UI image above the character's nation scene. The selected character changes the regional background, while the existing element atmosphere provides its color treatment. Image dimensions are preserved with `object-fit: contain`; modest CSS scaling enlarges the foreground without stretching it. Face cards use the catalog portrait identifier only, regardless of whether build details came from Enka or the base roster. The source label (Enka build / HoYoLAB base) describes data provenance only and no longer selects a different image host or art style.
+
+If an imported playable character is newer than the bundled catalog, SORRISU may query the [public genshin-db character endpoint](https://github.com/theBowja/genshin-db-api) for that character's asset identifiers. It accepts the result only when the returned numeric character ID exactly matches the imported ID, then loads the corresponding PNG from the same UI asset CDN. It does not download PNG files into the project or invent filenames. If the catalog service has not published that character, or the lookup fails, the pending-art fallback remains. The upstream endpoint is community operated and can be unavailable; already bundled mappings keep working independently.
 
 ## Enka costume identification
 

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { getElementAvatarAsset, getLocalCharacterAvatar, imageSourceIsAvailable } from '../src/data/avatarPresentation.ts'
 
-test('prioriza retrato remoto existente e oferece somente retratos locais verificados', () => {
-  assert.equal(getLocalCharacterAvatar('10000060'), '/assets/characters/10000060/avatar.png')
-  assert.equal(existsSync(`public${getLocalCharacterAvatar('10000060')}`), true)
+test('retratos usam somente a imagem recebida e não inventam fallback local', () => {
+  assert.equal(getLocalCharacterAvatar('10000060'), undefined)
   assert.equal(getLocalCharacterAvatar('99999999'), undefined)
+  assert.equal(imageSourceIsAvailable('https://enka.network/ui/UI_AvatarIcon_Yelan.png', undefined), true)
 })
 
 test('ícones elementais existem para exibição própria, sem serem retratos substitutos', async () => {

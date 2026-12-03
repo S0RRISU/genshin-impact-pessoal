@@ -7,9 +7,21 @@
     <meta name="theme-color" content="#07152f" />
     <meta name="description" content="TEYVAT NEXUS — Genshin Account Center. Your Journey. Your Archive." />
     <title>TEYVAT NEXUS — Genshin Account Center</title>
+    <style>
+      html, body { min-height: 100%; margin: 0; background: #06142e; }
+      #root { min-height: 100vh; }
+      .startup-placeholder { min-height: 100vh; display: grid; place-content: center; gap: 12px; color: #dce8f8; background: radial-gradient(ellipse at 50% 30%, #102d57, #06142e 70%); font: 14px system-ui, sans-serif; text-align: center; }
+      .startup-placeholder::before { content: "✦"; color: #f1c775; font-size: 28px; }
+      .startup-failure { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; color: #e8effb; background: radial-gradient(ellipse at 50% 30%, #102d57, #06142e 70%); font: 14px system-ui, sans-serif; text-align: center; }
+      .startup-failure section { max-width: 520px; padding: 28px; border: 1px solid rgba(145, 184, 233, .28); border-radius: 14px; background: rgba(5, 20, 46, .78); }
+      .startup-failure span { color: #f1c775; font-size: 28px; }
+      .startup-failure h1 { font: 22px Georgia, serif; }
+      .startup-failure p { color: #a9bdd9; line-height: 1.6; }
+      .startup-failure button { margin-top: 10px; padding: 10px 16px; border: 1px solid #d7b876; border-radius: 8px; background: #15345d; color: #f5e3b9; cursor: pointer; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><main class="startup-placeholder" role="status">Iniciando TEYVAT NEXUS…</main></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

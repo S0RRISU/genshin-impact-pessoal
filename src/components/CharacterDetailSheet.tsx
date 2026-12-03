@@ -1,15 +1,15 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { ImportedAccountCharacter } from '../data/accountData'
 import type { AkashaCacheRecord } from '../data/akashaData'
 import type { BuildSnapshot } from '../data/buildHistory'
-import { getCharacterAssets } from '../data/themeConfig'
+import { getCharacterAssets, getRegionBackground, getTeyvatBackground } from '../data/themeConfig'
 import { formatAttribute } from '../data/overviewPresentation'
 import { akashaProfileUrl, findCharacterRankings, visibleAkashaSnapshot } from '../services/akashaService'
 import { BuildHistory } from './BuildHistory'
-import { CharacterAvatar } from './CharacterAvatar'
 import { ContextualToolLauncher } from './ContextualToolLauncher'
 import { EmptyOrUnavailableState } from './EmptyOrUnavailableState'
 import { SourceBadge } from './SourceBadge'
+import { ElementalAtmosphere } from './ElementalAtmosphere'
 
 const STAT_LABELS: Record<string, string> = {
   maxHp: 'Vida Máxima', attack: 'ATQ', defense: 'DEF', elementalMastery: 'Proficiência Elemental',
@@ -68,6 +68,7 @@ export function CharacterDetailSheet({ characters, character, uid, onSelectChara
   const [failedCostume, setFailedCostume] = useState<string>()
   const [loadedCostume, setLoadedCostume] = useState<string>()
   const assets = getCharacterAssets(character)
+  const scene = getRegionBackground(character.nation) ?? getTeyvatBackground()
   const splash = assets.characterSplashArt && assets.characterSplashArt !== failedSplash ? assets.characterSplashArt : undefined
   const costume = character.costumeArtUrl && character.costumeArtUrl !== failedCostume ? character.costumeArtUrl : undefined
   const artwork = costume ?? splash
@@ -96,12 +97,13 @@ export function CharacterDetailSheet({ characters, character, uid, onSelectChara
   return <section className="page-content character-detail-page" aria-labelledby="character-detail-title">
     <header className="character-detail-toolbar"><button type="button" className="character-detail-back" onClick={onBack}>‹ <span>{backLabel}</span></button><div className="character-detail-switcher"><button type="button" onClick={() => stepCharacter(-1)} aria-label="Personagem anterior" disabled={characters.length < 2}>‹</button><span>{currentIndex + 1} / {characters.length}</span><button type="button" onClick={() => stepCharacter(1)} aria-label="Próximo personagem" disabled={characters.length < 2}>›</button></div></header>
 
-    <section className="character-detail-hero" data-element={character.element?.toLowerCase() ?? 'unknown'}>
+    <section className="character-detail-hero" data-element={character.element?.toLowerCase() ?? 'unknown'} style={{ '--character-scene-image': `url("${scene}")` } as CSSProperties}>
+      <ElementalAtmosphere element={character.element} />
       <div className="character-detail-art" aria-label={`Arte de ${character.name}`}>
-        {artwork ? <img src={artwork} alt={costume ? `Visual de roupa alternativa de ${character.name}` : `Arte de ${character.name}`} onLoad={() => { if (costume) setLoadedCostume(costume) }} onError={() => { if (costume) setFailedCostume(costume); else if (splash) setFailedSplash(splash) }} /> : <CharacterAvatar src={character.avatarUrl} characterId={character.id} element={character.element} name={character.name} className="character-detail-fallback" />}
+        {artwork ? <img src={artwork} alt={costume ? `Visual de roupa alternativa de ${character.name}` : `Arte oficial de ${character.name}`} onLoad={() => { if (costume) setLoadedCostume(costume) }} onError={() => { if (costume) setFailedCostume(costume); else if (splash) setFailedSplash(splash) }} /> : <span className="character-detail-fallback asset-unavailable">Arte oficial indisponível</span>}
       </div>
       <div className="character-detail-identity"><span className="eyebrow gold-text">FICHA DO PERSONAGEM</span><h1 id="character-detail-title">{character.name}</h1><div className="character-detail-tags">
-        {character.element && <span>{character.element}</span>}{character.nation && <span>{character.nation}</span>}{character.rarity !== undefined && <span aria-label={`${character.rarity} estrelas`}>{'★'.repeat(Math.max(0, Math.min(5, character.rarity)))}</span>}
+        {character.element && <span>{character.element}</span>}{character.nation && <span>{character.nation}</span>}{character.rarity !== undefined && <span className={`rarity-stars rarity-${character.rarity}`} aria-label={`${character.rarity} estrelas`}>{'★'.repeat(Math.max(0, Math.min(5, character.rarity)))}</span>}
       </div><div className="character-detail-level">{character.level !== undefined ? `Nv. ${character.level}` : 'Nível indisponível'}{character.constellation !== undefined ? ` · C${character.constellation}` : ''}{character.friendship !== undefined ? ` · Amizade ${character.friendship}` : ''}</div>
       <div className="character-detail-sources"><SourceBadge source={originLabel(character)} updatedAt={character.provenance.lastUpdated ?? character.provenance.importedAt} />{character.sourceProvenance?.hoyolab && <SourceBadge source="HoYoLAB · dados base" updatedAt={character.sourceProvenance.hoyolab.lastUpdated ?? character.sourceProvenance.hoyolab.importedAt} />}{character.sourceProvenance?.enka && <SourceBadge source="Enka.Network · showcase" updatedAt={character.sourceProvenance.enka.lastUpdated ?? character.sourceProvenance.enka.importedAt} />}{costume && loadedCostume === costume && <SourceBadge source="Roupa equipada · Enka" />}</div>
       </div>
@@ -113,11 +115,11 @@ export function CharacterDetailSheet({ characters, character, uid, onSelectChara
         <div className="character-detail-stats"><div className="nexus-panel-heading"><div><small>VALORES IMPORTADOS</small><h2>Atributos</h2></div></div>{stats.length ? stats.map(([key, value]) => <div className="character-detail-stat" key={key}><span>{STAT_LABELS[key]}</span><b>{formatAttribute(key, value)}</b><DataDisclosure label={`Detalhes de ${STAT_LABELS[key]}`} children={[`Valor importado: ${String(value)}`, `Origem: ${character.provenance.sourceLabel}`, ...(character.provenance.importedAt ? [`Importado em: ${character.provenance.importedAt}`] : [])]} /></div>) : <EmptyOrUnavailableState title="Atributos indisponíveis" detail="A fonte não forneceu atributos detalhados para este personagem." />}</div>
       </section>
 
-      <section className="nexus-panel character-detail-artifacts"><div className="nexus-panel-heading"><div><small>BUILD ENKA</small><h2>Artefatos <span>{artifacts.length}/5 disponíveis</span></h2></div><span className="character-detail-evaluation">Avaliação pessoal · Não calculada<br />Percentil global · Indisponível</span></div>
-        {character.hasDetailedBuild && artifacts.length ? <div className="character-detail-artifact-list">{artifacts.map((artifact) => {
+      <section className="nexus-panel character-detail-artifacts"><div className="nexus-panel-heading"><div><small>EQUIPAMENTO IMPORTADO</small><h2>Artefatos <span>{artifacts.length}/5 recebidos</span></h2></div><span className="character-detail-evaluation">Avaliação pessoal · Não calculada<br />Percentil global · Indisponível</span></div>
+        {artifacts.length ? <div className="character-detail-artifact-list">{artifacts.map((artifact) => {
           const cv = artifactCV(artifact)
           return <article className="character-detail-artifact" key={artifact.id}><div className="character-detail-artifact-icon"><OptionalAsset src={artifact.iconUrl} alt={`Ícone de ${artifact.name}`} className="character-detail-artifact-image" fallback="Asset pendente" /></div><div className="character-detail-artifact-body"><b>{artifact.slot ? SLOT_LABELS[artifact.slot] ?? artifact.name : artifact.name}</b><span>{artifact.setName ?? 'Conjunto não informado'}{artifact.level !== undefined ? ` · +${artifact.level}` : ''}</span><strong>{artifact.mainStat ? `${artifact.mainStat.name} · ${displayNumber(artifact.mainStat.value, /%|crit|recarga|bônus/i.test(artifact.mainStat.name))}${/%|crit|recarga|bônus/i.test(artifact.mainStat.name) ? '%' : ''}` : 'Atributo principal indisponível'}</strong><div className="character-detail-substats">{(artifact.substats ?? []).map((stat, index) => <span key={`${stat.name}-${index}`}>{stat.name}<b>{displayNumber(stat.value, /%|crit|recarga|bônus/i.test(stat.name))}{/%|crit|recarga|bônus/i.test(stat.name) ? '%' : ''}</b></span>)}{!artifact.substats?.length && <small>Subatributos indisponíveis</small>}</div></div><b className="character-detail-cv">CV {cv !== undefined ? displayNumber(cv, true) : '—'}</b><DataDisclosure label={`Dados importados de ${artifact.name}`} children={[`Peça: ${artifact.name}`, ...(artifact.mainStat ? [`Atributo principal: ${artifact.mainStat.name} · ${String(artifact.mainStat.value)}`] : []), ...(artifact.substats ?? []).map((stat) => `Subatributo: ${stat.name} · ${String(stat.value)}`), `CV: ${cv !== undefined ? `2 × ${String(artifact.substats?.find((stat) => /taxa cr[ií]tica|critical rate|FIGHT_PROP_CRITICAL(?:$|_)/i.test(stat.name) && !/HURT/i.test(stat.name))?.value)} + ${String(artifact.substats?.find((stat) => /dano cr[ií]tico|critical damage|FIGHT_PROP_CRITICAL_HURT/i.test(stat.name))?.value)} = ${String(cv)}` : 'Indisponível'}`, `Origem: ${artifact.provenance.sourceLabel}`, ...(artifact.provenance.importedAt ? [`Importado em: ${artifact.provenance.importedAt}`] : []), ...(artifact.provenance.externalId ? [`ID externo: ${artifact.provenance.externalId}`] : [])]} /></article>
-        })}</div> : <EmptyOrUnavailableState title="Artefatos indisponíveis" detail={character.hasDetailedBuild ? 'Nenhum artefato equipado foi recebido nesta resposta.' : 'A fonte HoYoLAB fornece dados base; artefatos dependem da exposição do personagem no showcase Enka.'} />}
+        })}</div> : <EmptyOrUnavailableState title="Artefatos indisponíveis" detail={character.hasDetailedBuild ? 'Nenhum artefato equipado foi recebido nesta resposta.' : 'Esta fonte ainda não forneceu artefatos para o personagem.'} />}
         {activeSets.length > 0 && <div className="character-detail-set-summary"><b>Conjuntos recebidos</b>{activeSets.map(([name, count]) => <span key={name}>{count >= 4 ? '4p' : '2p'} · {name}</span>)}</div>}
       </section>
 
