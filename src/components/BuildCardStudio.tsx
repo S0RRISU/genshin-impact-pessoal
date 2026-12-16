@@ -574,7 +574,7 @@ export function BuildCardStudio({
         {/* Modal Interativo de Detalhes (Mobile & PC ao clicar em Constelações ou Talentos) */}
         {pinnedTip && (
           <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
             onClick={() => setPinnedTip(null)}
           >
             <div
