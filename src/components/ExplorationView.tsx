@@ -232,11 +232,11 @@ export function ExplorationView({
                       : 'border-white/10 bg-black/30 hover:border-amber-300/40'
                   }`}
                 >
-                  {/* Imagem de fundo oficial verificada (HTTP 200) da região */}
+                  {/* Imagem de fundo oficial verificada da região (prioriza arte da HoYoLAB quando disponível) */}
                   <div
                     className="pointer-events-none absolute inset-0 opacity-40 transition-opacity duration-500"
                     style={{
-                      backgroundImage: `url(${getRegionBackgroundImage(reg.name)})`,
+                      backgroundImage: `url(${reg.backgroundUrl || reg.coverUrl || getRegionBackgroundImage(reg.name)})`,
                       backgroundSize: 'cover',
                       backgroundPosition: 'center'
                     }}

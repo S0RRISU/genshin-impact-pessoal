@@ -163,6 +163,14 @@ export function getOfficialNationInsignia(regionName?: string): string | null {
   if (n.includes('nod-krai') || n.includes('nodkrai')) {
     return 'https://static.wikia.nocookie.net/gensin-impact/images/6/62/Emblem_Nod-Krai_White.png';
   }
+  if (
+    n.includes('templo do espaço') ||
+    n.includes('templo do espaco') ||
+    n.includes('pico do repouso') ||
+    n.includes('repouso do vento')
+  ) {
+    return 'https://static.wikia.nocookie.net/gensin-impact/images/9/99/Emblem_Mondstadt_White.png';
+  }
   return null;
 }
 
