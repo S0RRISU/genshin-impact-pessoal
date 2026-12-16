@@ -5,6 +5,7 @@ import {
   Award,
   ChevronRight,
   Compass,
+  HelpCircle,
   Home,
   Menu,
   Moon,
@@ -24,6 +25,7 @@ import { CommandPalette } from '@/components/CommandPalette';
 import { ExplorationView } from '@/components/ExplorationView';
 import { GoalsView } from '@/components/GoalsView';
 import { NexusCrest } from '@/components/NexusCrest';
+import { OnboardingTour } from '@/components/OnboardingTour';
 import { OverviewView } from '@/components/OverviewView';
 import { RankingsView } from '@/components/RankingsView';
 import { ShowcaseView } from '@/components/ShowcaseView';
@@ -48,6 +50,7 @@ import type {
 } from '@/types/nexus';
 
 const STORAGE_KEY = 'teyvat_nexus_real_v1';
+const TOUR_STORAGE_KEY = 'teyvat_nexus_tour_done_v2';
 const DEFAULT_UID = '';
 
 interface PersistedState {
@@ -129,7 +132,31 @@ export default function TeyvatNexusPage() {
   const [themeStudioOpen, setThemeStudioOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [syncInitialMode, setSyncInitialMode] = useState<'uid' | 'cookies' | 'json'>('uid');
+
+  // Abre o Tutorial Interativo automaticamente na primeira visita
+  useEffect(() => {
+    try {
+      const done = localStorage.getItem(TOUR_STORAGE_KEY);
+      if (done !== '1') {
+        setTourOpen(true);
+      }
+    } catch {
+      // Ignora erro de localStorage
+    }
+  }, []);
+
+  const closeTour = (markDone = true) => {
+    setTourOpen(false);
+    if (markDone) {
+      try {
+        localStorage.setItem(TOUR_STORAGE_KEY, '1');
+      } catch {
+        // Ignora erro de localStorage
+      }
+    }
+  };
 
   // Atalho global Ctrl+K / Cmd+K para a Busca Rápida Universal 2.0
   useEffect(() => {
@@ -852,6 +879,17 @@ export default function TeyvatNexusPage() {
                 </kbd>
               </button>
 
+              {/* Botão Tutorial Interativo (?) */}
+              <button
+                type="button"
+                onClick={() => setTourOpen(true)}
+                title="Abrir Tutorial Interativo"
+                aria-label="Abrir Tutorial Interativo"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-amber-300 transition hover:border-amber-300/60"
+              >
+                <HelpCircle className="h-4 w-4" />
+              </button>
+
               {/* Botão Modo Claro / Noturno */}
               <button
                 type="button"
@@ -1121,6 +1159,18 @@ export default function TeyvatNexusPage() {
           setSyncInitialMode('uid');
           setSyncModalOpen(true);
         }}
+      />
+
+      <OnboardingTour
+        open={tourOpen}
+        hasProfile={Boolean(profile)}
+        onClose={closeTour}
+        onOpenUidModal={() => {
+          setSyncInitialMode('uid');
+          setSyncModalOpen(true);
+        }}
+        onNavigateTab={handleNavigateTab}
+        onOpenThemeStudio={() => setThemeStudioOpen(true)}
       />
 
       {toastMsg && (
