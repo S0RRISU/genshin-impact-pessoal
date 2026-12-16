@@ -203,7 +203,6 @@ export default function TeyvatNexusPage() {
         setProfile(result.profile);
         setProfileError(null);
         setSelectedCharId(result.profile.characters[0]?.id || '');
-        setUidQuery(result.profile.uid);
         setPersist((p) => ({
           ...p,
           lastUid: result.profile!.uid,
@@ -235,7 +234,6 @@ export default function TeyvatNexusPage() {
               setProfile(live);
               setProfileError(null);
               setSelectedCharId((curr) => curr || live.characters[0]?.id || '');
-              setUidQuery(live.uid);
               setPersist((p) => ({
                 ...p,
                 lastUid: live.uid,
@@ -415,7 +413,6 @@ export default function TeyvatNexusPage() {
       }
       setProfile(nextProfile);
       setSelectedCharId((curr) => curr || nextProfile.characters[0]?.id || '');
-      setUidQuery(nextProfile.uid);
       setPersist((p) => ({
         ...p,
         lastUid: nextProfile.uid,
@@ -472,7 +469,6 @@ export default function TeyvatNexusPage() {
       setHydrated(true);
     }
 
-    setUidQuery(targetUid);
     if (targetUid && /^\d{9,10}$/.test(targetUid)) {
       void fetchRealUid(targetUid, savedSnapshot);
     } else {
@@ -514,8 +510,11 @@ export default function TeyvatNexusPage() {
 
   const handleQuickUidSearch = async (e: FormEvent) => {
     e.preventDefault();
-    await fetchRealUid(uidQuery, persist.lastProfile);
-    notify(`Consulta ao UID ${uidQuery.trim()} concluída.`);
+    const searched = uidQuery.trim();
+    if (!searched) return;
+    await fetchRealUid(searched, persist.lastProfile);
+    setUidQuery('');
+    notify(`Consulta ao UID ${searched} concluída.`);
   };
 
   const handleNavigateTab = (tab: MainTab) => {
@@ -1198,7 +1197,6 @@ export default function TeyvatNexusPage() {
           setProfile(nextProfile);
           setProfileError(null);
           setSelectedCharId(nextProfile.characters[0]?.id || '');
-          setUidQuery(nextProfile.uid);
           setPersist((p) => ({
             ...p,
             lastUid: nextProfile.uid,

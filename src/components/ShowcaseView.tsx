@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -193,6 +193,18 @@ export function ShowcaseView({
   const [galleryReady, setGalleryReady] = useState(false);
   const [burstUrls, setBurstUrls] = useState<Record<string, string | null>>({});
   const [burstFailed, setBurstFailed] = useState<Record<string, boolean>>({});
+  const hoverDelayRef = useRef<number | null>(null);
+
+  const cancelHoverDelay = () => {
+    if (hoverDelayRef.current !== null) {
+      window.clearTimeout(hoverDelayRef.current);
+      hoverDelayRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => cancelHoverDelay();
+  }, []);
 
   // No hover dos 5★, a cutscene do Supremo toca 1 vez (~2.8s) e transita automaticamente para o TCG Animado
   useEffect(() => {
@@ -389,8 +401,15 @@ export function ShowcaseView({
                   key={ch.id}
                   data-element={ch.element}
                   className="nx-gold-card-wrap group"
-                  onMouseEnter={() => handleCardHover(ch)}
+                  onMouseEnter={() => {
+                    // Debounce de 220ms no PC: evita carregar/disparar cartas ao subir e descer a página rápido!
+                    cancelHoverDelay();
+                    hoverDelayRef.current = window.setTimeout(() => {
+                      handleCardHover(ch);
+                    }, 220);
+                  }}
                   onMouseLeave={() => {
+                    cancelHoverDelay();
                     setHoveredCharId((curr) => (curr === ch.id ? null : curr));
                     onHoverChar?.(null);
                   }}
@@ -403,6 +422,13 @@ export function ShowcaseView({
                     data-element={ch.element}
                     data-rarity={ch.rarity}
                     onClick={() => {
+                      cancelHoverDelay();
+                      // Mobile & PC: 1º clique/toque quando não está animando ativa toda a animação (Cutscene → TCG);
+                      // 2º clique/toque (ou clique quando já está animando no hover) abre a Ficha!
+                      if (hoveredCharId !== ch.id) {
+                        handleCardHover(ch);
+                        return;
+                      }
                       playChime('element');
                       onHoverChar?.(null);
                       onSelectChar(ch.id);
@@ -525,6 +551,13 @@ export function ShowcaseView({
                       >
                         Nv.{ch.level}
                       </span>
+
+                      {/* Dica discreta quando o card está ativo/animando (toque novamente para abrir a ficha) */}
+                      {isHovered && (
+                        <span className="nx-keep-dark-text pointer-events-none absolute bottom-11 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-amber-300/45 bg-black/75 px-2.5 py-0.5 text-[9px] font-bold tracking-wide text-amber-100 backdrop-blur-sm">
+                          Toque novamente · Ficha →
+                        </span>
+                      )}
 
                       {/* Emblema Central com Ícone Oficial do Elemento (Prata nos 4★ / Dourado nos 5★) */}
                       <div

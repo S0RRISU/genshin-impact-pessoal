@@ -256,6 +256,11 @@ export function OverviewView({
                 </span>
               </div>
 
+              {profile && (
+                <div className="mb-1 text-xs font-bold uppercase tracking-[0.18em] text-amber-300">
+                  ✦ Bem-vindo ao Teyvat Nexus
+                </div>
+              )}
               <h1 className="font-display text-2xl font-extrabold tracking-tight text-white drop-shadow sm:text-4xl">
                 {profile ? `Olá, ${profile.nickname}` : 'Bem-vindo ao Teyvat Nexus'}
               </h1>
