@@ -124,9 +124,9 @@ export function ExplorationView({
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Abismo Espiral</span>
               <img
-                src="https://enka.network/ui/UI_ItemIcon_223.png"
+                src="https://static.wikia.nocookie.net/gensin-impact/images/1/1c/Icon_Abyssal_Star.png"
                 alt="Abismo Espiral"
-                className="h-5 w-5 object-contain"
+                className="h-5 w-5 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
               />
             </div>
             <div className="mt-1 font-display text-2xl font-bold text-white">
@@ -136,11 +136,13 @@ export function ExplorationView({
           <div className="rounded-xl border border-white/10 bg-black/30 p-3.5">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Teatro Imaginário</span>
-              <img
-                src="https://enka.network/ui/UI_ItemIcon_201.png"
-                alt="Teatro Imaginário"
-                className="h-5 w-5 object-contain"
-              />
+              <span className="flex h-5 w-5 items-center justify-center rounded-md bg-slate-900/80 p-0.5">
+                <img
+                  src="https://static.wikia.nocookie.net/gensin-impact/images/1/15/System_Imaginarium_Theater.png"
+                  alt="Teatro Imaginário"
+                  className="h-4 w-4 object-contain"
+                />
+              </span>
             </div>
             <div className="mt-1 font-display text-xl font-bold text-white">
               {profile?.theater || '—'}
@@ -149,11 +151,7 @@ export function ExplorationView({
           <div className="rounded-xl border border-white/10 bg-black/30 p-3.5">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Confronto Abissal</span>
-              <img
-                src="https://enka.network/ui/UI_ItemIcon_224.png"
-                alt="Confronto Abissal"
-                className="h-5 w-5 object-contain"
-              />
+              <Swords className="h-4 w-4 text-orange-400" />
             </div>
             <div className="mt-1 font-display text-xl font-bold text-white">
               {profile?.stygian || '—'}

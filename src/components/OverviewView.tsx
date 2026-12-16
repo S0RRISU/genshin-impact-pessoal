@@ -308,9 +308,9 @@ export function OverviewView({
                   <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-300">
                     <span>Abismo</span>
                     <img
-                      src="https://enka.network/ui/UI_ItemIcon_223.png"
+                      src="https://static.wikia.nocookie.net/gensin-impact/images/1/1c/Icon_Abyssal_Star.png"
                       alt="Abismo Espiral"
-                      className="h-5 w-5 object-contain"
+                      className="h-5 w-5 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
                     />
                   </div>
                   <div className="mt-1 font-mono text-sm font-extrabold text-purple-300">
@@ -326,11 +326,13 @@ export function OverviewView({
                 >
                   <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-300">
                     <span>Teatro</span>
-                    <img
-                      src="https://enka.network/ui/UI_ItemIcon_201.png"
-                      alt="Teatro Imaginário"
-                      className="h-5 w-5 object-contain"
-                    />
+                    <span className="flex h-5 w-5 items-center justify-center rounded-md bg-slate-900/80 p-0.5">
+                      <img
+                        src="https://static.wikia.nocookie.net/gensin-impact/images/1/15/System_Imaginarium_Theater.png"
+                        alt="Teatro Imaginário"
+                        className="h-4 w-4 object-contain"
+                      />
+                    </span>
                   </div>
                   <div className="mt-1 font-mono text-sm font-extrabold text-rose-300">
                     {profile?.theater || '—'}
@@ -347,13 +349,9 @@ export function OverviewView({
                 >
                   <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-300">
                     <span>{profile?.stygian ? 'Confronto' : 'Builds SS'}</span>
-                    <img
-                      src="https://enka.network/ui/UI_ItemIcon_224.png"
-                      alt={profile?.stygian ? 'Confronto Abissal' : 'Builds SS'}
-                      className="h-5 w-5 object-contain"
-                    />
+                    <Crown className="h-4 w-4 text-amber-300" />
                   </div>
-                  <div className="mt-1 font-mono text-sm font-extrabold text-orange-300">
+                  <div className="mt-1 font-mono text-sm font-extrabold text-amber-300">
                     {profile?.stygian || `${ssBuildCount} SS`}
                   </div>
                   <div className="mt-2 truncate text-[10px] text-slate-400">

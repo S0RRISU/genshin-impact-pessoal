@@ -741,6 +741,9 @@ html[data-theme-mode='light'] body {
 [data-theme-mode='light'] .text-purple-300 { color: #6d28d9 !important; }
 [data-theme-mode='light'] .text-rose-200,
 [data-theme-mode='light'] .text-rose-300 { color: #be123c !important; }
+[data-theme-mode='light'] .text-orange-200,
+[data-theme-mode='light'] .text-orange-300,
+[data-theme-mode='light'] .text-orange-400 { color: #c2410c !important; }
 
 [data-theme-mode='light'] .bg-black\/20,
 [data-theme-mode='light'] .bg-black\/25,
