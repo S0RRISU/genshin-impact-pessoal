@@ -595,6 +595,7 @@ export default function TeyvatNexusPage() {
           <button
             key={item.key}
             type="button"
+            data-tour={`nav-${item.key}`}
             onClick={() => handleNavigateTab(item.key)}
             data-element={active ? activeChar?.element || 'Geo' : undefined}
             className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
@@ -740,6 +741,7 @@ export default function TeyvatNexusPage() {
           </button>
           <button
             type="button"
+            data-tour="theme-studio"
             onClick={() => setThemeStudioOpen(true)}
             className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-xs font-semibold text-white transition hover:border-amber-300/50"
           >
@@ -879,6 +881,7 @@ export default function TeyvatNexusPage() {
               {/* Botão Busca Rápida Universal (Ctrl+K) */}
               <button
                 type="button"
+                data-tour="header-search"
                 onClick={() => setCmdOpen(true)}
                 title="Busca Rápida Universal (Ctrl+K)"
                 className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-amber-300/60 hover:text-white"
