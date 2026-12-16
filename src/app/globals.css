@@ -1,0 +1,874 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-inter: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-cinzel: 'Cinzel', 'Palatino Linotype', Georgia, serif;
+  --font-grotesk: 'Space Grotesk', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+
+  --nx-font-display: var(--font-cinzel);
+  --nx-font-body: var(--font-inter);
+  --nx-accent: #f1c775;
+  --nx-border: #d3bc8e;
+  --nx-glass-alpha: 0.74;
+  --nx-blur: 14px;
+  --nx-radius: 16px;
+  --nx-surface: rgba(11, 18, 36, var(--nx-glass-alpha));
+  --nx-surface-elevated: linear-gradient(
+    165deg,
+    rgba(16, 25, 48, var(--nx-glass-alpha)) 0%,
+    rgba(8, 13, 27, calc(var(--nx-glass-alpha) + 0.1)) 100%
+  );
+  --nx-surface-soft: rgba(9, 15, 30, calc(var(--nx-glass-alpha) * 0.85));
+  --nx-card-border: color-mix(in srgb, var(--nx-border) 34%, rgba(255, 255, 255, 0.08));
+  --nx-card-shadow: 0 18px 42px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+  background-color: #060a15;
+  color: #eef3ff;
+  font-family: var(--nx-font-body);
+}
+
+.font-display {
+  font-family: var(--nx-font-display);
+}
+
+/* ============================================================================
+   6 TEMAS ARQUITETÔNICOS REAIS (Mudam Tipografia, Geometria, Superfícies & Atmosfera)
+   ============================================================================ */
+
+/* 1. TRONO DE CELESTIA (Editorial Clássico Dourado) */
+[data-theme-style='celestial'] {
+  --nx-font-display: var(--font-cinzel);
+  --nx-font-body: var(--font-inter);
+  --nx-radius: 16px;
+}
+
+/* 2. TERMINAL AKASHA (Sci-Fi Sumeru — Cantos Chanfrados + Grade Técnica) */
+[data-theme-style='akasha'] {
+  --nx-font-display: var(--font-grotesk);
+  --nx-font-body: var(--font-grotesk);
+  --nx-radius: 4px;
+  --nx-surface: rgba(5, 22, 20, 0.86);
+  --nx-surface-elevated: linear-gradient(160deg, rgba(6, 30, 26, 0.9) 0%, rgba(3, 15, 14, 0.94) 100%);
+  --nx-card-border: color-mix(in srgb, var(--nx-accent) 45%, rgba(16, 185, 129, 0.18));
+  --nx-card-shadow: 0 0 0 1px rgba(52, 211, 153, 0.12), 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+[data-theme-style='akasha'] .nexus-celestial-card,
+[data-theme-style='akasha'] .nexus-glass {
+  border-radius: 4px !important;
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 calc(100% - 12px),
+    0 12px
+  );
+  background-image:
+    linear-gradient(rgba(52, 211, 153, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(52, 211, 153, 0.04) 1px, transparent 1px),
+    var(--nx-surface-elevated);
+  background-size: 24px 24px, 24px 24px, 100% 100%;
+}
+[data-theme-style='akasha'] .font-display {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* 3. SANTUÁRIO NARUKAMI (Editorial Japonês Laca & Ouro — Cantos Retos + Filete Lateral) */
+[data-theme-style='narukami'] {
+  --nx-font-display: var(--font-cinzel);
+  --nx-font-body: var(--font-inter);
+  --nx-radius: 2px;
+  --nx-surface: rgba(15, 10, 30, 0.88);
+  --nx-surface-elevated: linear-gradient(180deg, rgba(22, 13, 44, 0.92) 0%, rgba(11, 7, 22, 0.96) 100%);
+  --nx-card-border: color-mix(in srgb, var(--nx-accent) 42%, rgba(255, 255, 255, 0.08));
+}
+[data-theme-style='narukami'] .nexus-celestial-card,
+[data-theme-style='narukami'] .nexus-glass {
+  border-radius: 3px !important;
+  border-left: 3px solid var(--nx-accent) !important;
+  box-shadow: 0 20px 44px rgba(8, 3, 20, 0.65), inset 0 1px 0 rgba(216, 180, 254, 0.14);
+}
+[data-theme-style='narukami'] header,
+[data-theme-style='narukami'] aside {
+  border-color: color-mix(in srgb, var(--nx-accent) 28%, rgba(255, 255, 255, 0.08)) !important;
+}
+
+/* 4. CORTE DE FONTAINE (Art Déco Real — Molduras Duplas Simétricas) */
+[data-theme-style='fontaine'] {
+  --nx-font-display: var(--font-cinzel);
+  --nx-font-body: var(--font-inter);
+  --nx-radius: 10px;
+  --nx-surface: rgba(7, 21, 46, 0.84);
+  --nx-surface-elevated: linear-gradient(155deg, rgba(11, 32, 66, 0.88) 0%, rgba(6, 15, 34, 0.94) 100%);
+  --nx-card-border: rgba(226, 189, 114, 0.45);
+}
+[data-theme-style='fontaine'] .nexus-celestial-card {
+  border-radius: 10px !important;
+  outline: 1px solid rgba(56, 189, 248, 0.25);
+  outline-offset: -5px;
+  box-shadow:
+    0 20px 46px rgba(2, 10, 28, 0.62),
+    inset 0 0 0 1px rgba(226, 189, 114, 0.2);
+}
+
+/* 5. FORJA DE NATLAN (Brutalismo Vulcânico — Bordas Grossas + Alto Contraste) */
+[data-theme-style='natlan'] {
+  --nx-font-display: var(--font-grotesk);
+  --nx-font-body: var(--font-inter);
+  --nx-radius: 8px;
+  --nx-surface: rgba(22, 11, 10, 0.9);
+  --nx-surface-elevated: linear-gradient(165deg, rgba(36, 15, 12, 0.92) 0%, rgba(16, 8, 8, 0.96) 100%);
+  --nx-card-border: rgba(251, 146, 60, 0.5);
+}
+[data-theme-style='natlan'] .nexus-celestial-card,
+[data-theme-style='natlan'] .nexus-glass {
+  border-radius: 8px !important;
+  border-width: 2px !important;
+  box-shadow: 5px 5px 0 color-mix(in srgb, var(--nx-accent) 42%, #000);
+}
+[data-theme-style='natlan'] .font-display {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+/* 6. GALERIA MINIMALISTA (Ultra-Clean Contemporâneo — Curvas Amplas & Zero Ruído) */
+[data-theme-style='atelier'] {
+  --nx-font-display: var(--font-grotesk);
+  --nx-font-body: var(--font-inter);
+  --nx-radius: 24px;
+  --nx-surface: rgba(16, 20, 28, 0.78);
+  --nx-surface-elevated: linear-gradient(180deg, rgba(22, 27, 38, 0.84) 0%, rgba(14, 18, 26, 0.88) 100%);
+  --nx-card-border: rgba(255, 255, 255, 0.1);
+}
+[data-theme-style='atelier'] .nexus-celestial-card,
+[data-theme-style='atelier'] .nexus-glass {
+  border-radius: 24px !important;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ============================================================================
+   SUPERFÍCIES BASE
+   ============================================================================ */
+.nexus-starfield {
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.65), transparent),
+    radial-gradient(1.2px 1.2px at 28% 42%, rgba(241, 199, 117, 0.7), transparent),
+    radial-gradient(1px 1px at 46% 14%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(1.4px 1.4px at 64% 28%, rgba(125, 211, 252, 0.65), transparent),
+    radial-gradient(1px 1px at 82% 22%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1.2px 1.2px at 91% 58%, rgba(241, 199, 117, 0.55), transparent),
+    radial-gradient(1.3px 1.3px at 72% 81%, rgba(241, 199, 117, 0.6), transparent);
+}
+
+.nexus-glass {
+  background: var(--nx-surface);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid var(--nx-card-border);
+  border-radius: var(--nx-radius);
+  box-shadow: var(--nx-card-shadow);
+}
+
+.nexus-celestial-card {
+  position: relative;
+  background: var(--nx-surface-elevated);
+  border: 1px solid var(--nx-card-border);
+  border-radius: var(--nx-radius);
+  box-shadow: var(--nx-card-shadow);
+}
+
+.nexus-glass-soft {
+  background: var(--nx-surface-soft);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+@keyframes nexusFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nexus-view-enter {
+  animation: nexusFadeSlide 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ============================================================================
+   ACENTOS POR ELEMENTO
+   ============================================================================ */
+[data-element='Pyro'] { --el-c1: #ff5a1f; --el-c2: #ffc46b; }
+[data-element='Hydro'] { --el-c1: #1fa2ff; --el-c2: #a5f0ff; }
+[data-element='Anemo'] { --el-c1: #3fd3a8; --el-c2: #c9fff0; }
+[data-element='Electro'] { --el-c1: #a855f7; --el-c2: #f0d4ff; }
+[data-element='Cryo'] { --el-c1: #7dd3fc; --el-c2: #f0fbff; }
+[data-element='Geo'] { --el-c1: #f5a524; --el-c2: #fff1c2; }
+[data-element='Dendro'] { --el-c1: #84cc16; --el-c2: #e3ffb0; }
+
+.nx-el-frame {
+  position: relative;
+  isolation: isolate;
+}
+
+.nx-el-frame::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: linear-gradient(
+    120deg,
+    transparent 0%,
+    var(--el-c1, #f1c775) 25%,
+    var(--el-c2, #fff) 50%,
+    var(--el-c1, #f1c775) 75%,
+    transparent 100%
+  );
+  background-size: 220% 220%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: nxBorderFlow 2.6s linear infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.nx-el-text {
+  background: linear-gradient(
+    90deg,
+    #ffffff 0%,
+    var(--el-c2, #fff) 30%,
+    var(--el-c1, #f1c775) 55%,
+    #ffffff 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: nxTextFlow 3.2s linear infinite;
+}
+
+@keyframes nxBorderFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 220% 50%; }
+}
+
+@keyframes nxTextFlow {
+  from { background-position: 0% 50%; }
+  to { background-position: 220% 50%; }
+}
+
+@keyframes nxKenBurns {
+  0% { transform: scale(1.04) translate3d(0%, 0%, 0); }
+  50% { transform: scale(1.11) translate3d(-1.4%, -1%, 0); }
+  100% { transform: scale(1.04) translate3d(0%, 0%, 0); }
+}
+
+.nx-bg-live {
+  transform: scale(1.03);
+}
+
+/* ============================================================================
+   TRANSIÇÃO DO CENÁRIO REGIONAL (Agora 100% visível!)
+   ============================================================================ */
+@keyframes nxRegionEmerge {
+  0% {
+    opacity: 0.08;
+    filter: brightness(0.45) saturate(0.85);
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0.62;
+    filter: brightness(1) saturate(1.12);
+    transform: scale(1);
+  }
+}
+
+.nx-region-emerge {
+  animation: nxRegionEmerge 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: opacity, transform, filter;
+}
+
+/* ============================================================================
+   CARDS COLECIONÁVEIS (5★ DOURADO / 4★ PRATA) COM CANTOS CÔNCAVOS
+   ============================================================================ */
+@keyframes nxTcgHolo {
+  0% {
+    transform: translateX(-160%) skewX(-22deg);
+    opacity: 0;
+  }
+  3% {
+    opacity: 0.95;
+  }
+  13% {
+    transform: translateX(260%) skewX(-22deg);
+    opacity: 0.95;
+  }
+  16%, 100% {
+    transform: translateX(260%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes nxUltimateCutIn {
+  0% {
+    opacity: 0;
+    transform: scale(1.18);
+    filter: brightness(1.6) contrast(1.15);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.04);
+    filter: brightness(1.1) contrast(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1) contrast(1);
+  }
+}
+
+@keyframes nxUltimateSlash {
+  0% {
+    transform: translateX(-120%) skewX(-28deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(180%) skewX(-28deg);
+    opacity: 0;
+  }
+}
+
+@keyframes nxSkeletonShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.nx-img-skeleton {
+  background: rgba(15, 23, 42, 0.92);
+}
+
+.nx-gold-card-wrap {
+  position: relative;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+}
+
+.nx-gold-card-wrap:hover {
+  transform: translateY(-7px) scale(1.02);
+  z-index: 20;
+}
+
+/* Sem contorno retangular vazando pelos cantos côncavos! */
+.nx-concave-card {
+  position: relative;
+  z-index: 2;
+  background: linear-gradient(
+    165deg,
+    #241b0d 0%,
+    #111522 18%,
+    #0a1020 75%,
+    #1f170c 100%
+  );
+  -webkit-mask-image:
+    radial-gradient(circle 13px at 0 0, transparent 96%, #000 100%),
+    radial-gradient(circle 13px at 100% 0, transparent 96%, #000 100%),
+    radial-gradient(circle 13px at 0 100%, transparent 96%, #000 100%),
+    radial-gradient(circle 13px at 100% 100%, transparent 96%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 13px at 0 0, transparent 96%, #000 100%),
+    radial-gradient(circle 13px at 100% 0, transparent 96%, #000 100%),
+    radial-gradient(circle 13px at 0 100%, transparent 96%, #000 100%),
+    radial-gradient(circle 13px at 100% 100%, transparent 96%, #000 100%);
+  mask-composite: intersect;
+}
+
+/* Variante Prata Metálica para personagens 4★ */
+.nx-concave-card[data-rarity='4'] {
+  background: linear-gradient(
+    165deg,
+    #1e2533 0%,
+    #111722 22%,
+    #0b101b 75%,
+    #1b2330 100%
+  );
+}
+
+/* Flash único direcional da esquerda para a direita nas transições de hover (sem loop!) */
+@keyframes nxCardTransitionFlash {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.nx-transition-flash {
+  position: absolute;
+  inset: 0;
+  width: 60%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 245, 214, 0.35) 35%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(255, 245, 214, 0.35) 65%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 16;
+  animation: nxCardTransitionFlash 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.nx-concave-card[data-rarity='4'] .nx-transition-flash {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(226, 232, 240, 0.35) 35%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(226, 232, 240, 0.35) 65%,
+    transparent 100%
+  );
+}
+
+.nx-ultimate-video {
+  animation: nxUltimateCutIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ============================================================================
+   SELOS DE BUILD IDEAL (SS COM CONTORNO DOURADO ANIMADO + AURA NO RANKING)
+   ============================================================================ */
+@keyframes nxSealGoldFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 220% 50%; }
+}
+
+.nx-seal-ss {
+  border: 1.5px solid #fcd34d;
+  isolation: isolate;
+}
+.nx-seal-ss::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  padding: 2px;
+  background: linear-gradient(
+    115deg,
+    #b45309 0%,
+    #fde68a 25%,
+    #ffffff 50%,
+    #f59e0b 75%,
+    #b45309 100%
+  );
+  background-size: 220% 220%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: nxSealGoldFlow 2.6s linear infinite;
+  pointer-events: none;
+}
+
+.nx-seal-s { border: 1.5px solid rgba(251, 191, 36, 0.65); }
+.nx-seal-aplus { border: 1.5px solid rgba(192, 132, 252, 0.6); }
+.nx-seal-a { border: 1.5px solid rgba(52, 211, 153, 0.55); }
+.nx-seal-b { border: 1px solid rgba(251, 146, 60, 0.5); }
+.nx-seal-c { border: 1px solid rgba(148, 163, 184, 0.4); }
+
+/* Aura dourada animada no contorno das linhas/cards SS no Ranking */
+.nx-rank-ss-card {
+  position: relative;
+  isolation: isolate;
+  border: 1.5px solid rgba(251, 191, 36, 0.72) !important;
+  box-shadow: 0 0 22px rgba(251, 191, 36, 0.22), inset 0 1px 0 rgba(254, 243, 199, 0.22);
+}
+.nx-rank-ss-card::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  padding: 2px;
+  background: linear-gradient(
+    120deg,
+    rgba(245, 158, 11, 0.25) 0%,
+    #fde68a 30%,
+    #ffffff 50%,
+    #f59e0b 70%,
+    rgba(245, 158, 11, 0.25) 100%
+  );
+  background-size: 220% 220%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: nxSealGoldFlow 3.2s linear infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.nx-ultimate-slash {
+  position: absolute;
+  inset: 0;
+  width: 65%;
+  pointer-events: none;
+  z-index: 15;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--el-c1, #f1c775) 55%, transparent) 46%,
+    rgba(255, 255, 255, 0.85) 50%,
+    color-mix(in srgb, var(--el-c2, #fff) 45%, transparent) 55%,
+    transparent 100%
+  );
+  animation: nxUltimateSlash 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes nxHeroZoomIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.05) translateY(-3px);
+  }
+}
+
+.nx-hero-zoom {
+  animation: nxHeroZoomIn 6.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Efeito flutuante suave EXCLUSIVO dos 4★ */
+@keyframes nxTcgBreathe {
+  0%, 100% {
+    transform: scale(1.06) translateY(0px);
+  }
+  50% {
+    transform: scale(1.11) translateY(-5px);
+  }
+}
+
+.nx-tcg-breathe {
+  animation: nxTcgBreathe 2.8s ease-in-out infinite;
+}
+
+@keyframes nxCardZoomEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.nx-card-zoom-enter {
+  animation: nxCardZoomEnter 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Densidade de layout */
+[data-density='compact'] main {
+  zoom: 0.92;
+}
+[data-density='expanded'] main {
+  max-width: 1580px;
+}
+
+/* ============================================================================
+   MODO CLARO REDESENHADO: "ALABASTRO DE CELESTIA" (Pergaminho Quente & Ouro Escovado)
+   Nunca branco chapado/lavado — estética editorial de luxo, contraste impecável!
+   ============================================================================ */
+html[data-theme-mode='light'],
+html[data-theme-mode='light'] body {
+  background-color: #f3ede2;
+  color: #1c1917;
+}
+
+[data-theme-mode='light'] {
+  color: #1c1917;
+  --nx-surface: rgba(252, 248, 240, 0.88);
+  --nx-surface-elevated: linear-gradient(165deg, rgba(255, 252, 246, 0.94) 0%, rgba(244, 237, 224, 0.9) 100%);
+  --nx-surface-soft: rgba(245, 239, 227, 0.88);
+  --nx-card-border: color-mix(in srgb, var(--nx-border) 55%, rgba(120, 95, 58, 0.24));
+  --nx-card-shadow:
+    0 12px 32px rgba(68, 52, 28, 0.09),
+    0 2px 6px rgba(68, 52, 28, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+/* Temas arquitetônicos no Modo Claro mantêm identidade própria! */
+[data-theme-mode='light'][data-theme-style='akasha'] {
+  --nx-surface: rgba(238, 247, 243, 0.92);
+  --nx-surface-elevated: linear-gradient(160deg, rgba(244, 251, 248, 0.95) 0%, rgba(226, 242, 235, 0.92) 100%);
+  --nx-card-border: rgba(5, 150, 105, 0.32);
+}
+[data-theme-mode='light'][data-theme-style='narukami'] {
+  --nx-surface: rgba(247, 243, 252, 0.92);
+  --nx-surface-elevated: linear-gradient(180deg, rgba(251, 248, 255, 0.95) 0%, rgba(238, 231, 248, 0.92) 100%);
+  --nx-card-border: rgba(126, 34, 206, 0.28);
+}
+[data-theme-mode='light'][data-theme-style='fontaine'] {
+  --nx-surface: rgba(240, 246, 253, 0.92);
+  --nx-surface-elevated: linear-gradient(165deg, rgba(248, 251, 255, 0.96) 0%, rgba(229, 239, 250, 0.92) 100%);
+  --nx-card-border: rgba(180, 134, 52, 0.38);
+}
+[data-theme-mode='light'][data-theme-style='natlan'] {
+  --nx-surface: rgba(252, 244, 236, 0.94);
+  --nx-surface-elevated: linear-gradient(165deg, rgba(255, 249, 242, 0.96) 0%, rgba(246, 232, 217, 0.93) 100%);
+  --nx-card-border: rgba(194, 65, 12, 0.45);
+}
+[data-theme-mode='light'][data-theme-style='atelier'] {
+  --nx-surface: rgba(250, 250, 249, 0.9);
+  --nx-surface-elevated: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(244, 243, 240, 0.92) 100%);
+  --nx-card-border: rgba(28, 25, 23, 0.12);
+}
+
+[data-theme-mode='light'] .nexus-starfield {
+  background:
+    radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--nx-accent) 26%, transparent), transparent 46%),
+    radial-gradient(circle at 88% 18%, rgba(194, 152, 74, 0.18), transparent 48%),
+    linear-gradient(155deg, #f5efe4 0%, #efe7d8 52%, #e8decb 100%) !important;
+}
+
+[data-theme-mode='light'] .nx-region-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(245, 239, 228, 0.46) 0%,
+    rgba(243, 236, 224, 0.64) 55%,
+    rgba(238, 230, 214, 0.82) 100%
+  ) !important;
+}
+
+[data-theme-mode='light'] aside,
+[data-theme-mode='light'] header,
+[data-theme-mode='light'] footer {
+  background-color: rgba(250, 245, 236, 0.9) !important;
+  border-color: rgba(120, 95, 58, 0.2) !important;
+  color: #1c1917 !important;
+}
+
+[data-theme-mode='light'] .text-white { color: #1c1917 !important; }
+[data-theme-mode='light'] .text-slate-100,
+[data-theme-mode='light'] .text-slate-200,
+[data-theme-mode='light'] .text-slate-300 { color: #292524 !important; }
+[data-theme-mode='light'] .text-slate-400,
+[data-theme-mode='light'] .text-slate-500 { color: #57534e !important; }
+[data-theme-mode='light'] .text-amber-100,
+[data-theme-mode='light'] .text-amber-200,
+[data-theme-mode='light'] .text-amber-200\/80,
+[data-theme-mode='light'] .text-amber-200\/85,
+[data-theme-mode='light'] .text-amber-300 { color: #92560a !important; }
+[data-theme-mode='light'] .text-sky-100,
+[data-theme-mode='light'] .text-sky-200,
+[data-theme-mode='light'] .text-sky-300 { color: #0369a1 !important; }
+[data-theme-mode='light'] .text-emerald-100,
+[data-theme-mode='light'] .text-emerald-200,
+[data-theme-mode='light'] .text-emerald-300 { color: #047857 !important; }
+[data-theme-mode='light'] .text-purple-200,
+[data-theme-mode='light'] .text-purple-300 { color: #6d28d9 !important; }
+[data-theme-mode='light'] .text-rose-200,
+[data-theme-mode='light'] .text-rose-300 { color: #be123c !important; }
+
+[data-theme-mode='light'] .bg-black\/20,
+[data-theme-mode='light'] .bg-black\/25,
+[data-theme-mode='light'] .bg-black\/30,
+[data-theme-mode='light'] .bg-black\/35,
+[data-theme-mode='light'] .bg-black\/40,
+[data-theme-mode='light'] .bg-black\/45,
+[data-theme-mode='light'] .bg-black\/50,
+[data-theme-mode='light'] .bg-black\/60,
+[data-theme-mode='light'] .bg-slate-950\/70 {
+  background-color: rgba(235, 226, 210, 0.72) !important;
+  border-color: rgba(120, 95, 58, 0.2) !important;
+}
+
+[data-theme-mode='light'] .bg-white\/5,
+[data-theme-mode='light'] .bg-white\/10 {
+  background-color: rgba(120, 95, 58, 0.08) !important;
+}
+
+[data-theme-mode='light'] .border-white\/10,
+[data-theme-mode='light'] .border-white\/12,
+[data-theme-mode='light'] .border-white\/15,
+[data-theme-mode='light'] .border-white\/20 {
+  border-color: rgba(120, 95, 58, 0.22) !important;
+}
+
+[data-theme-mode='light'] input,
+[data-theme-mode='light'] select,
+[data-theme-mode='light'] textarea {
+  background-color: #fffdf9 !important;
+  color: #1c1917 !important;
+  border-color: rgba(120, 95, 58, 0.28) !important;
+}
+
+/* Cards de Galeria no Modo Claro: elegantes e harmônicos com pergaminho (sem bloco preto agressivo!) */
+[data-theme-mode='light'] .nx-concave-card {
+  background: linear-gradient(165deg, #2b2318 0%, #1d1a16 65%, #2a2115 100%);
+  box-shadow: 0 14px 28px rgba(68, 52, 28, 0.22);
+}
+[data-theme-mode='light'] .nx-concave-card[data-rarity='4'] {
+  background: linear-gradient(165deg, #272d38 0%, #1a202c 65%, #232a36 100%);
+}
+[data-theme-mode='light'] .nx-concave-card .nx-card-plate {
+  background: linear-gradient(180deg, rgba(252, 247, 236, 0.96) 0%, rgba(239, 229, 210, 0.98) 100%) !important;
+}
+[data-theme-mode='light'] .nx-concave-card[data-rarity='4'] .nx-card-plate {
+  background: linear-gradient(180deg, rgba(244, 247, 251, 0.97) 0%, rgba(226, 232, 240, 0.98) 100%) !important;
+}
+[data-theme-mode='light'] .nx-concave-card .nx-card-plate h3 {
+  color: #1c1917 !important;
+}
+[data-theme-mode='light'] .nx-concave-card .nx-card-plate .nx-plate-sub {
+  color: #57534e !important;
+}
+[data-theme-mode='light'] .nx-concave-card .nx-card-plate .nx-plate-stat {
+  color: #292524 !important;
+}
+[data-theme-mode='light'] .nx-concave-card .nx-card-plate .nx-plate-score {
+  color: #92560a !important;
+}
+[data-theme-mode='light'] .nx-concave-card[data-rarity='4'] .nx-card-plate .nx-plate-score {
+  color: #334155 !important;
+}
+[data-theme-mode='light'] .nx-concave-card .nx-card-bottom-fade {
+  background: linear-gradient(to top, rgba(248, 242, 230, 0.96) 6%, rgba(248, 242, 230, 0.45) 48%, transparent 100%) !important;
+}
+[data-theme-mode='light'] .nx-concave-card[data-rarity='4'] .nx-card-bottom-fade {
+  background: linear-gradient(to top, rgba(241, 245, 249, 0.96) 6%, rgba(241, 245, 249, 0.45) 48%, transparent 100%) !important;
+}
+
+/* Badges de região e scrim no Modo Claro (sem quadradinhos pretos feios!) */
+[data-theme-mode='light'] .nx-region-card-scrim {
+  background: linear-gradient(180deg, rgba(252, 248, 240, 0.55) 0%, rgba(248, 242, 230, 0.86) 65%, rgba(242, 234, 219, 0.95) 100%) !important;
+}
+[data-theme-mode='light'] .nx-nation-badge {
+  background-color: rgba(146, 86, 10, 0.14) !important;
+  border: 1px solid rgba(146, 86, 10, 0.25);
+  filter: drop-shadow(0 1px 2px rgba(28, 25, 23, 0.35));
+}
+[data-theme-mode='light'] .nx-hero-scrim-l {
+  background: linear-gradient(to right, rgba(252, 248, 240, 0.94), rgba(252, 248, 240, 0.45), transparent) !important;
+}
+[data-theme-mode='light'] .nx-hero-scrim-b {
+  background: linear-gradient(to top, rgba(250, 245, 236, 0.94), rgba(250, 245, 236, 0.35), transparent) !important;
+}
+[data-theme-mode='light'] .nx-strip-fade {
+  background: linear-gradient(to left, #f3ede2, transparent) !important;
+}
+
+/* Preserva alto contraste dentro da Ficha Panorâmica Elemental mesmo no Modo Claro */
+[data-theme-mode='light'] .nx-keep-dark-card .text-white { color: #ffffff !important; }
+[data-theme-mode='light'] .nx-keep-dark-card .text-slate-200,
+[data-theme-mode='light'] .nx-keep-dark-card .text-slate-300 { color: #e2e8f0 !important; }
+[data-theme-mode='light'] .nx-keep-dark-card .text-slate-400 { color: #cbd5e1 !important; }
+[data-theme-mode='light'] .nx-keep-dark-card .text-amber-200,
+[data-theme-mode='light'] .nx-keep-dark-card .text-amber-300 { color: #fde68a !important; }
+[data-theme-mode='light'] .nx-keep-dark-card .text-sky-200,
+[data-theme-mode='light'] .nx-keep-dark-card .text-sky-300 { color: #7dd3fc !important; }
+[data-theme-mode='light'] .nx-keep-dark-card .text-emerald-200,
+[data-theme-mode='light'] .nx-keep-dark-card .text-emerald-300 { color: #6ee7b7 !important; }
+[data-theme-mode='light'] .nx-keep-dark-card .bg-black\/25,
+[data-theme-mode='light'] .nx-keep-dark-card .bg-black\/35,
+[data-theme-mode='light'] .nx-keep-dark-card .bg-black\/45,
+[data-theme-mode='light'] .nx-keep-dark-card .bg-black\/60,
+[data-theme-mode='light'] .nx-keep-dark-card .bg-black\/65,
+[data-theme-mode='light'] .nx-keep-dark-card .bg-black\/70,
+[data-theme-mode='light'] .nx-keep-dark-card .bg-black\/80 {
+  background-color: rgba(6, 10, 20, 0.56) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+[data-theme-mode='light'] .nx-keep-dark-card .bg-white\/10 {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+[data-theme-mode='light'] .nx-el-text {
+  background: linear-gradient(90deg, #1c1917 0%, var(--el-c1, #92560a) 55%, #1c1917 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+[data-theme-mode='light'] .nx-keep-dark-text,
+[data-theme-mode='light'] .nx-keep-dark-text .text-slate-200,
+[data-theme-mode='light'] .nx-keep-dark-text .text-slate-300,
+[data-theme-mode='light'] .nx-keep-dark-text .text-white {
+  color: #f8fafc !important;
+}
+[data-theme-mode='light'] .nx-keep-dark-text .nx-el-text {
+  background: linear-gradient(90deg, #ffffff 0%, var(--el-c2, #fde68a) 45%, #ffffff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+}
+
+/* Animações desligadas pelo usuário ou pelo sistema */
+[data-motion='off'] .nx-el-frame::before,
+[data-motion='off'] .nx-el-text,
+[data-motion='off'] .nexus-view-enter {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-el-frame::before,
+  .nx-el-text,
+  .nexus-view-enter,
+  .nx-tcg-sheen,
+  .nx-tcg-breathe {
+    animation: none !important;
+  }
+}
+
+/* Scrollbar refinada */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(8, 12, 24, 0.45);
+}
+[data-theme-mode='light'] ::-webkit-scrollbar-track {
+  background: rgba(120, 95, 58, 0.08);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(211, 188, 142, 0.34);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(211, 188, 142, 0.58);
+}
