@@ -151,6 +151,7 @@ export function BuildCardStudio({
 }: BuildCardStudioProps) {
   const [tooltip, setTooltip] = useState<TooltipInfo | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+  const [pinnedTip, setPinnedTip] = useState<TooltipInfo | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const showTipAt = (
@@ -484,11 +485,7 @@ export function BuildCardStudio({
     }
   };
 
-  const renderConstellationTip = (
-    e: React.MouseEvent<HTMLElement>,
-    cNum: number,
-    unlocked: boolean
-  ) => {
+  const buildConstellationInfo = (cNum: number, unlocked: boolean): TooltipInfo => {
     const detail = character.constellationDetails?.[cNum - 1];
     const lore = liveLore?.constellations?.[cNum - 1];
     const name = detail?.name || lore?.name;
@@ -499,14 +496,22 @@ export function BuildCardStudio({
         : cNum === 6
           ? 'Constelação máxima — libera o pico de poder do kit.'
           : 'Aprimora mecânicas e multiplicadores do personagem.';
-    showTipAt(e, {
+    return {
       title: name
         ? `C${cNum} · ${name}`
         : `${character.name} · Constelação C${cNum}`,
-      subtitle: unlocked ? 'Ativa' : `C${character.constellation}`,
+      subtitle: unlocked ? 'Ativa' : `Bloqueada (atual C${character.constellation})`,
       lines: [effect || fallbackDesc],
       accent: unlocked ? elTheme.color : '#94a3b8'
-    });
+    };
+  };
+
+  const renderConstellationTip = (
+    e: React.MouseEvent<HTMLElement>,
+    cNum: number,
+    unlocked: boolean
+  ) => {
+    showTipAt(e, buildConstellationInfo(cNum, unlocked));
   };
 
   return (
@@ -566,8 +571,49 @@ export function BuildCardStudio({
       >
         <div className="nexus-starfield pointer-events-none absolute inset-0 opacity-65" />
 
+        {/* Modal Interativo de Detalhes (Mobile & PC ao clicar em Constelações ou Talentos) */}
+        {pinnedTip && (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center"
+            onClick={() => setPinnedTip(null)}
+          >
+            <div
+              className="nx-keep-dark-text w-full max-w-md rounded-2xl border border-amber-300/45 bg-slate-950/95 p-5 text-left shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span
+                    className="font-display text-base font-extrabold"
+                    style={{ color: pinnedTip.accent || '#f1c775' }}
+                  >
+                    ✦ {pinnedTip.title}
+                  </span>
+                  {pinnedTip.subtitle && (
+                    <div className="mt-1">
+                      <span className="inline-block rounded-md border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-200">
+                        {pinnedTip.subtitle}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPinnedTip(null)}
+                  className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-bold text-slate-300 hover:bg-white/15 hover:text-white"
+                >
+                  Fechar
+                </button>
+              </div>
+              <p className="mt-3 max-h-[52vh] overflow-y-auto whitespace-pre-line text-xs leading-relaxed text-slate-200 sm:text-sm">
+                {pinnedTip.lines.join('\n\n')}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Tooltip Compacto Estilo Enka (segue exatamente o elemento sob o cursor!) */}
-        {tooltip && (
+        {tooltip && !pinnedTip && (
           <div
             className="nx-keep-dark-text pointer-events-none fixed z-50 w-72 rounded-xl border border-amber-300/45 bg-slate-950/95 px-3 py-2 text-left text-[11px] shadow-2xl"
             style={
@@ -657,6 +703,7 @@ export function BuildCardStudio({
                     type="button"
                     onMouseEnter={(e) => renderConstellationTip(e, cNum, unlocked)}
                     onMouseLeave={() => setTooltip(null)}
+                    onClick={() => setPinnedTip(buildConstellationInfo(cNum, unlocked))}
                     className={`relative flex h-10 w-10 items-center justify-center rounded-full border-2 backdrop-blur-md transition duration-200 hover:scale-110 ${
                       unlocked
                         ? 'text-white shadow-lg'
@@ -717,6 +764,17 @@ export function BuildCardStudio({
                       })
                     }
                     onMouseLeave={() => setTooltip(null)}
+                    onClick={() =>
+                      setPinnedTip({
+                        title: `${label} (${short})`,
+                        subtitle:
+                          level !== null
+                            ? `Nv. ${level}${crowned ? ' · Coroado 👑' : ''}`
+                            : 'Sem dados',
+                        lines: [desc],
+                        accent: crowned ? '#fbbf24' : elTheme.color
+                      })
+                    }
                     className="group relative flex flex-col items-center transition hover:scale-110"
                   >
                     <div
@@ -757,7 +815,7 @@ export function BuildCardStudio({
             </div>
 
             {uid && (
-              <div className="absolute bottom-3 left-4 z-20 font-mono text-xs font-semibold text-white/80 drop-shadow">
+              <div className="absolute bottom-3 left-16 z-20 font-mono text-xs font-semibold text-white/80 drop-shadow">
                 {uid}
               </div>
             )}
