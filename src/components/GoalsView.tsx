@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Plus, Sparkles, Target, Trash2 } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { CheckCircle2, Flame, Plus, Sparkles, Target, Trash2, Zap } from 'lucide-react';
+import { ElementIcon } from '@/components/ElementIcon';
 import { ELEMENT_THEME } from '@/lib/assets';
+import { evaluateBuild } from '@/lib/cv';
 import type { CharacterBuild, CharacterGoal, ElementType } from '@/types/nexus';
 
 interface GoalsViewProps {
@@ -36,6 +38,57 @@ export function GoalsView({
   const sortedCharacters = [...characters].sort((a, b) =>
     a.name.localeCompare(b.name, 'pt-BR')
   );
+
+  // Sugestões inteligentes 2.0 baseadas nas builds reais da conta
+  const smartSuggestions = useMemo(() => {
+    const existingIds = new Set(goals.map((g) => g.characterId.toLowerCase()));
+    const existingNames = new Set(goals.map((g) => g.characterName.toLowerCase()));
+
+    return characters
+      .filter(
+        (c) =>
+          !existingIds.has(c.id.toLowerCase()) &&
+          !existingNames.has(c.name.toLowerCase())
+      )
+      .map((c) => {
+        const ev = evaluateBuild(c);
+        const lowTalents = c.talents ? Math.min(...c.talents) < 8 : false;
+        const priority =
+          (c.rarity === 5 ? 25 : 10) +
+          (ev.idealScore > 0 ? 100 - ev.idealScore : 45) +
+          (lowTalents ? 15 : 0);
+        return { ch: c, ev, priority, lowTalents };
+      })
+      .sort((a, b) => b.priority - a.priority)
+      .slice(0, 4);
+  }, [characters, goals]);
+
+  const handleQuickCreateFromSuggestion = (ch: CharacterBuild) => {
+    const ev = evaluateBuild(ch);
+    const targets = ev.idealBuild.targets;
+    const now = Date.now();
+    onAddGoal({
+      id: `goal_${now}`,
+      characterId: ch.id,
+      characterName: ch.name,
+      element: ch.element,
+      isUpcoming: false,
+      targetConstellation: Math.min(6, ch.constellation + 1),
+      targetWeapon: ch.weapon.name || 'Arma Assinatura',
+      wantSignatureWeapon: false,
+      targetTalents: [8, 9, 10],
+      targetCritRate: Math.round(targets.critRate ?? 70),
+      targetCritDmg: Math.round(targets.critDmg ?? 180),
+      targetEr: Math.round(targets.er ?? 140),
+      notes: `Meta inteligente 2.0 (${ev.idealBuild.roleLabel} · atual ${ev.idealScore}% Ideal).`,
+      materials: [
+        { id: `m1_${now}`, name: 'Material de Chefe', have: ch.level >= 80 ? 46 : 0, need: 46, category: 'chefe' },
+        { id: `m2_${now}`, name: 'Livros de Talento', have: 0, need: 114, category: 'livro' },
+        { id: `m3_${now}`, name: 'Chefe Semanal', have: 0, need: 18, category: 'semanal' },
+        { id: `m4_${now}`, name: 'Especialidade Local', have: ch.level >= 80 ? 168 : 0, need: 168, category: 'local' }
+      ]
+    });
+  };
 
   const handleSelectOwnedChar = (id: string) => {
     setSelectedOwnedId(id);
@@ -258,6 +311,63 @@ export function GoalsView({
         </form>
       )}
 
+      {/* Sugestões Inteligentes 2.0 baseadas na sua conta */}
+      {smartSuggestions.length > 0 && !showForm && (
+        <section className="nexus-glass rounded-2xl p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Zap className="h-4 w-4 text-amber-300" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-white">
+                Sugestões Inteligentes 2.0
+              </h3>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Crie uma meta calibrada em 1 clique a partir das suas builds
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {smartSuggestions.map(({ ch, ev, lowTalents }) => {
+              const el = ELEMENT_THEME[ch.element];
+              return (
+                <div
+                  key={ch.id}
+                  className="flex flex-col justify-between gap-2.5 rounded-xl border border-white/10 bg-black/25 p-3"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src={ch.avatarUrl}
+                      alt={ch.name}
+                      className="h-10 w-10 shrink-0 rounded-full border-2 object-cover"
+                      style={{ borderColor: el.color }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-bold text-white">
+                          {ch.name}
+                        </span>
+                        <ElementIcon element={ch.element} className="h-3 w-3 shrink-0" color={el.color} />
+                      </div>
+                      <div className="truncate text-[10px] text-slate-400">
+                        {ev.idealScore > 0 ? `${ev.idealScore}% Ideal` : `Nv.${ch.level}`}
+                        {lowTalents ? ' · Subir talentos' : ` · ${ev.idealBuild.roleLabel}`}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickCreateFromSuggestion(ch)}
+                    className="flex w-full items-center justify-center gap-1 rounded-lg border border-amber-300/40 bg-amber-500/15 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Criar Meta
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Estado vazio elegante alinhado à paleta dourada */}
       {goals.length === 0 && !showForm && (
         <div className="nexus-celestial-card flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
@@ -305,6 +415,20 @@ export function GoalsView({
 
           const estWishes = missingConsts * 90 + (hasWeapon ? 0 : 65);
 
+          // Calculadora de progresso e Resina estimada 2.0
+          const totalNeed = goal.materials.reduce((acc, m) => acc + m.need, 0);
+          const totalHave = goal.materials.reduce((acc, m) => acc + Math.min(m.have, m.need), 0);
+          const progressPct = totalNeed > 0 ? Math.round((totalHave / totalNeed) * 100) : 100;
+          const estResin = goal.materials.reduce((acc, m) => {
+            const rem = Math.max(0, m.need - m.have);
+            if (rem === 0) return acc;
+            if (m.category === 'chefe') return acc + Math.ceil(rem / 2.5) * 40;
+            if (m.category === 'livro') return acc + Math.ceil(rem / 2.2) * 20;
+            if (m.category === 'semanal') return acc + Math.ceil(rem / 2) * 30;
+            return acc;
+          }, 0);
+          const estDays = estResin > 0 ? Math.ceil(estResin / 180) : 0;
+
           return (
             <article
               key={goal.id}
@@ -313,16 +437,25 @@ export function GoalsView({
               <div>
                 <div className="mb-3 flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div
-                      className="flex h-10 w-10 items-center justify-center rounded-xl border text-sm font-bold"
-                      style={{
-                        borderColor: el.color,
-                        backgroundColor: el.glow,
-                        color: '#fff'
-                      }}
-                    >
-                      {goal.characterName.charAt(0)}
-                    </div>
+                    {owned?.avatarUrl ? (
+                      <img
+                        src={owned.avatarUrl}
+                        alt={goal.characterName}
+                        className="h-11 w-11 shrink-0 rounded-xl border-2 object-cover"
+                        style={{ borderColor: el.color }}
+                      />
+                    ) : (
+                      <div
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-sm font-bold"
+                        style={{
+                          borderColor: el.color,
+                          backgroundColor: el.glow,
+                          color: '#fff'
+                        }}
+                      >
+                        {goal.characterName.charAt(0)}
+                      </div>
+                    )}
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="text-base font-bold text-white">
@@ -450,15 +583,38 @@ export function GoalsView({
                 </div>
               </div>
 
-              <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
-                <span className="text-slate-400">
-                  {estWishes === 0
-                    ? 'Meta de constelação e arma já alcançada!'
-                    : `Estimativa de desejos: ~${estWishes} tiros`}
-                </span>
-                <span className="font-mono text-sky-300">
-                  Talentos {goal.targetTalents.join('/')}
-                </span>
+              <div className="mt-3 space-y-2 border-t border-white/10 pt-2.5 text-xs">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="flex items-center gap-1.5 text-slate-300">
+                    <Flame className="h-3.5 w-3.5 text-amber-300" />
+                    Progresso de Pré-Farm:{' '}
+                    <strong className="font-mono text-white">{progressPct}%</strong>
+                  </span>
+                  <span className="font-mono text-amber-200">
+                    {estResin > 0
+                      ? `~${estResin.toLocaleString('pt-BR')} Resina (${estDays}d)`
+                      : 'Materiais completos!'}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${progressPct}%`,
+                      background: `linear-gradient(90deg, ${el.color}, #fbbf24)`
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between pt-0.5">
+                  <span className="text-slate-400">
+                    {estWishes === 0
+                      ? 'Meta de constelação e arma já alcançada!'
+                      : `Estimativa de desejos: ~${estWishes} tiros`}
+                  </span>
+                  <span className="font-mono text-sky-300">
+                    Talentos {goal.targetTalents.join('/')}
+                  </span>
+                </div>
               </div>
             </article>
           );

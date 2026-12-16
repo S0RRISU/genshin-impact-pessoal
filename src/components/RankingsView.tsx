@@ -187,7 +187,7 @@ export function RankingsView({ characters }: RankingsViewProps) {
                           {getKeyStatLine(ch, evalData.idealBuild.scalingStat)}
                         </span>
                         <span
-                          className="shrink-0 font-mono text-[11px] font-extrabold"
+                          className="nx-tier-metric shrink-0 font-mono text-[11px] font-extrabold"
                           style={{ color: evalData.tierColor }}
                         >
                           {metricBadge}

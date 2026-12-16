@@ -457,6 +457,11 @@ export function ShowcaseView({
                         }}
                       />
 
+                      {/* Fallback TCG Holográfico 2.0: brilho prismático local sempre ativo no hover quando não há vídeo/GIF */}
+                      {isHovered && !(showUltimateVideo && ultimateUrl) && (
+                        <div className="nx-tcg-holo-foil" />
+                      )}
+
                       {/* Hover 5★: Cutscene 1x → TCG Animado | Hover 4★: TCG Animado (sem selo de texto em cima) */}
                       {showUltimateVideo && ultimateUrl && (
                         <div className="nx-ultimate-video absolute inset-0 z-[6] bg-black/85">

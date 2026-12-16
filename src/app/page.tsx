@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AccountView } from '@/components/AccountView';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
+import { CommandPalette } from '@/components/CommandPalette';
 import { ExplorationView } from '@/components/ExplorationView';
 import { GoalsView } from '@/components/GoalsView';
 import { NexusCrest } from '@/components/NexusCrest';
@@ -127,7 +128,20 @@ export default function TeyvatNexusPage() {
 
   const [themeStudioOpen, setThemeStudioOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [syncInitialMode, setSyncInitialMode] = useState<'uid' | 'cookies' | 'json'>('uid');
+
+  // Atalho global Ctrl+K / Cmd+K para a Busca Rápida Universal 2.0
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [persist, setPersist] = useState<PersistedState>(DEFAULT_PERSIST);
@@ -323,9 +337,37 @@ export default function TeyvatNexusPage() {
       const res = await fetch(`/api/uid?uid=${encodeURIComponent(clean)}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erro ao consultar UID.');
-      const nextProfile = data as PlayerProfile;
+      const enkaProfile = data as PlayerProfile;
+      // Se já temos um snapshot salvo da HoYoLAB para o mesmo UID com mais personagens (ex.: 89 vs 12 do Enka),
+      // mescla os builds frescos do Enka sem apagar o elenco completo nem a exploração!
+      let nextProfile = enkaProfile;
+      if (
+        fallbackSnapshot &&
+        fallbackSnapshot.uid === enkaProfile.uid &&
+        fallbackSnapshot.characters.length > enkaProfile.characters.length
+      ) {
+        const freshById = new Map(enkaProfile.characters.map((c) => [c.id, c]));
+        const mergedChars = fallbackSnapshot.characters.map((oldChar) => {
+          const fresh = freshById.get(oldChar.id);
+          return fresh ? { ...oldChar, ...fresh } : oldChar;
+        });
+        for (const fresh of enkaProfile.characters) {
+          if (!mergedChars.some((c) => c.id === fresh.id)) {
+            mergedChars.push(fresh);
+          }
+        }
+        nextProfile = {
+          ...fallbackSnapshot,
+          nickname: enkaProfile.nickname || fallbackSnapshot.nickname,
+          level: enkaProfile.level || fallbackSnapshot.level,
+          worldLevel: enkaProfile.worldLevel || fallbackSnapshot.worldLevel,
+          signature: enkaProfile.signature || fallbackSnapshot.signature,
+          achievements: Math.max(enkaProfile.achievements || 0, fallbackSnapshot.achievements || 0),
+          characters: mergedChars
+        };
+      }
       setProfile(nextProfile);
-      setSelectedCharId(nextProfile.characters[0]?.id || '');
+      setSelectedCharId((curr) => curr || nextProfile.characters[0]?.id || '');
       setUidQuery(nextProfile.uid);
       setPersist((p) => ({
         ...p,
@@ -616,8 +658,11 @@ export default function TeyvatNexusPage() {
           >
             <NexusCrest className="h-10 w-10 shrink-0" />
             <div>
-              <span className="block font-display text-base font-bold tracking-wider text-white">
+              <span className="flex items-center gap-1.5 font-display text-base font-bold tracking-wider text-white">
                 TEYVAT NEXUS
+                <span className="rounded-md border border-amber-300/45 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-extrabold tracking-normal text-amber-200">
+                  2.0
+                </span>
               </span>
               <span className="block text-[10px] uppercase tracking-[0.16em] text-slate-400">
                 {regionAtm.name} · {activeChar?.element || 'Teyvat'}
@@ -779,6 +824,20 @@ export default function TeyvatNexusPage() {
                   <Search className="h-3.5 w-3.5" />
                 </button>
               </form>
+
+              {/* Botão Busca Rápida Universal (Ctrl+K) */}
+              <button
+                type="button"
+                onClick={() => setCmdOpen(true)}
+                title="Busca Rápida Universal (Ctrl+K)"
+                className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-amber-300/60 hover:text-white"
+              >
+                <Search className="h-3.5 w-3.5 text-amber-300" />
+                <span className="hidden md:inline">Busca</span>
+                <kbd className="hidden rounded border border-white/15 bg-black/30 px-1 py-0.5 font-mono text-[9px] text-slate-400 lg:inline">
+                  Ctrl K
+                </kbd>
+              </button>
 
               {/* Botão Modo Claro / Noturno */}
               <button
@@ -1029,6 +1088,25 @@ export default function TeyvatNexusPage() {
             resin: nextProfile.realtimeNote?.currentResin ?? p.resin
           }));
           notify(msg);
+        }}
+      />
+
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        characters={profile?.characters || []}
+        isLightMode={isLightMode}
+        onSelectCharacter={(id) => {
+          setSelectedCharId(id);
+          setActiveTab('showcase');
+          setShowcaseMode('detail');
+        }}
+        onNavigateTab={handleNavigateTab}
+        onToggleThemeMode={toggleColorMode}
+        onOpenThemeStudio={() => setThemeStudioOpen(true)}
+        onOpenSync={() => {
+          setSyncInitialMode('uid');
+          setSyncModalOpen(true);
         }}
       />
 

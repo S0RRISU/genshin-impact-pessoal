@@ -131,15 +131,18 @@ export function OverviewView({
   const heroRegionAtm = getRegionAtmosphere(heroChar?.region);
 
   // Top builds pela proximidade REAL da Build Ideal (memoizado para zero lag!)
-  const topIdealBuilds = useMemo(
+  const evaluatedBuilds = useMemo(
     () =>
       chars
         .map((ch) => ({ ch, evalData: evaluateBuild(ch) }))
         .filter((item) => item.ch.stats !== null && item.evalData.idealScore > 0)
-        .sort((a, b) => b.evalData.idealScore - a.evalData.idealScore)
-        .slice(0, 4),
+        .sort((a, b) => b.evalData.idealScore - a.evalData.idealScore),
     [chars]
   );
+  const topIdealBuilds = evaluatedBuilds.slice(0, 4);
+  const ssBuildCount = evaluatedBuilds.filter(
+    (b) => b.evalData.tier === 'SS' || b.evalData.tier === 'S+'
+  ).length;
 
   useEffect(() => {
     if (!autoRotate || heroPool.length <= 1) return;
@@ -162,6 +165,13 @@ export function OverviewView({
   const missingResin = hasResin ? Math.max(0, 200 - resin) : 0;
   const fullH = Math.floor((missingResin * 8) / 60);
   const fullM = (missingResin * 8) % 60;
+  const resinFullAt =
+    hasResin && missingResin > 0
+      ? new Date(Date.now() + missingResin * 8 * 60_000).toLocaleTimeString('pt-BR', {
+          hour: '2-digit',
+          minute: '2-digit'
+        })
+      : null;
   const resinPct = hasResin ? Math.min(100, Math.round((resin / 200) * 100)) : 0;
 
   const allExplorations = profile?.explorations || [];
@@ -285,7 +295,7 @@ export function OverviewView({
                     {hasResin
                       ? missingResin === 0
                         ? 'Cheia agora'
-                        : `Em ${fullH}h ${fullM}m`
+                        : `Cheia às ${resinFullAt} (${fullH}h${fullM}m)`
                       : 'Conectar'}
                   </div>
                 </button>
@@ -332,22 +342,22 @@ export function OverviewView({
 
                 <button
                   type="button"
-                  onClick={() => onNavigateTab('exploration')}
+                  onClick={() => onNavigateTab(profile?.stygian ? 'exploration' : 'rankings')}
                   className="rounded-xl border border-orange-400/30 bg-black/50 p-2.5 text-left transition hover:-translate-y-0.5 hover:border-orange-400/65"
                 >
                   <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                    <span>Confronto</span>
+                    <span>{profile?.stygian ? 'Confronto' : 'Builds SS'}</span>
                     <img
                       src="https://enka.network/ui/UI_ItemIcon_224.png"
-                      alt="Confronto Abissal"
+                      alt={profile?.stygian ? 'Confronto Abissal' : 'Builds SS'}
                       className="h-5 w-5 object-contain"
                     />
                   </div>
                   <div className="mt-1 font-mono text-sm font-extrabold text-orange-300">
-                    {profile?.stygian || '—'}
+                    {profile?.stygian || `${ssBuildCount} SS`}
                   </div>
                   <div className="mt-2 truncate text-[10px] text-slate-400">
-                    Endgame →
+                    {profile?.stygian ? 'Endgame →' : 'Builds Ideais →'}
                   </div>
                 </button>
 
