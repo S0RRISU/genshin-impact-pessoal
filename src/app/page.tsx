@@ -31,6 +31,7 @@ import { RankingsView } from '@/components/RankingsView';
 import { ShowcaseView } from '@/components/ShowcaseView';
 import { SyncModal } from '@/components/SyncModal';
 import { ThemeStudioDrawer } from '@/components/ThemeStudioDrawer';
+import { WelcomeAuthModal } from '@/components/WelcomeAuthModal';
 import { WishesView } from '@/components/WishesView';
 import { getRegionAtmosphere, getRegionBackgroundImage, REGION_ATMOSPHERE } from '@/lib/assets';
 import { DEFAULT_THEME_CONFIG, THEME_PRESETS } from '@/lib/demo-data';
@@ -133,14 +134,21 @@ export default function TeyvatNexusPage() {
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [syncInitialMode, setSyncInitialMode] = useState<'uid' | 'cookies' | 'json'>('uid');
 
-  // Abre o Tutorial Interativo automaticamente na primeira visita
+  // Abre o Tutorial Interativo na primeira visita; se já viu o tutorial e não tem perfil, abre o Pop-up de Login/UID
   useEffect(() => {
     try {
       const done = localStorage.getItem(TOUR_STORAGE_KEY);
       if (done !== '1') {
         setTourOpen(true);
+      } else {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        const parsed = saved ? (JSON.parse(saved) as Partial<PersistedState>) : null;
+        if (!parsed?.lastUid && !parsed?.lastProfile) {
+          setAuthModalOpen(true);
+        }
       }
     } catch {
       // Ignora erro de localStorage
@@ -155,6 +163,9 @@ export default function TeyvatNexusPage() {
       } catch {
         // Ignora erro de localStorage
       }
+    }
+    if (!profile && !cloudUserId) {
+      setAuthModalOpen(true);
     }
   };
 
@@ -909,12 +920,16 @@ export default function TeyvatNexusPage() {
                 )}
               </button>
 
-              {/* Botão Verdinho Rápido (UID · Cookies · JSON) */}
+              {/* Botão Verdinho Rápido (abre Pop-up Login/UID se deslogado, ou Sync se conectado) */}
               <button
                 type="button"
                 onClick={() => {
-                  setSyncInitialMode('uid');
-                  setSyncModalOpen(true);
+                  if (!profile && !cloudUserId) {
+                    setAuthModalOpen(true);
+                  } else {
+                    setSyncInitialMode('uid');
+                    setSyncModalOpen(true);
+                  }
                 }}
                 className="flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
               >
@@ -924,7 +939,7 @@ export default function TeyvatNexusPage() {
                     ? 'Sincronizando...'
                     : profile
                       ? `${profile.nickname} · Sync`
-                      : 'Sync UID / Cookies'}
+                      : 'Entrar / UID'}
                 </span>
               </button>
             </div>
@@ -1164,13 +1179,37 @@ export default function TeyvatNexusPage() {
       <OnboardingTour
         open={tourOpen}
         hasProfile={Boolean(profile)}
+        supabaseConfigured={isSupabaseConfigured}
+        cloudAuthBusy={cloudAuthBusy}
+        cloudAuthError={cloudAuthError}
+        cloudAuthNotice={cloudAuthNotice}
+        loadingUid={loadingProfile}
         onClose={closeTour}
         onOpenUidModal={() => {
-          setSyncInitialMode('uid');
-          setSyncModalOpen(true);
+          setTourOpen(false);
+          setAuthModalOpen(true);
         }}
+        onSubmitUid={(uid) => fetchRealUid(uid, persist.lastProfile)}
+        onSignIn={handleCloudSignIn}
+        onSignUp={handleCloudSignUp}
         onNavigateTab={handleNavigateTab}
         onOpenThemeStudio={() => setThemeStudioOpen(true)}
+      />
+
+      <WelcomeAuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        supabaseConfigured={isSupabaseConfigured}
+        cloudAuthBusy={cloudAuthBusy}
+        cloudAuthError={cloudAuthError}
+        cloudAuthNotice={cloudAuthNotice}
+        loadingUid={loadingProfile}
+        onSubmitUid={(uid) => fetchRealUid(uid, persist.lastProfile)}
+        onSignIn={async (email, password) => {
+          await handleCloudSignIn(email, password);
+          setAuthModalOpen(false);
+        }}
+        onSignUp={handleCloudSignUp}
       />
 
       {toastMsg && (

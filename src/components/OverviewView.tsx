@@ -264,27 +264,8 @@ export function OverviewView({
                   ? profile.signature
                   : heroChar
                     ? `${heroRegionAtm.subtitle} · ${chars.length} personagens sincronizados na conta.`
-                    : profileError || 'Entre na sua conta ou digite seu UID público para carregar seus personagens, builds ideais e exploração.'}
+                    : profileError || 'Conecte seu UID ou entre na sua conta para analisar builds ideais, metas e exploração.'}
               </p>
-
-              {!profile && !loadingProfile && (
-                <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onOpenSyncModal('uid')}
-                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:brightness-110"
-                  >
-                    Digitar meu UID
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigateTab('account')}
-                    className="inline-flex items-center gap-2 rounded-xl border border-amber-300/45 bg-black/45 px-4 py-2 text-xs font-bold text-amber-200 transition hover:border-amber-300/80 hover:bg-black/60"
-                  >
-                    Fazer Login / Conectar Conta
-                  </button>
-                </div>
-              )}
 
               {/* Barra Única de Status da Conta com Ícones Oficiais do Genshin (2x3 sem estourar texto!) */}
               <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">

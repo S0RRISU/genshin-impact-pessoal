@@ -1,16 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Award,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Compass,
   KeyRound,
+  Loader2,
+  LogIn,
   Palette,
   Search,
   Sparkles,
   Target,
+  UserPlus,
   UserSquare2,
   X
 } from 'lucide-react';
@@ -20,8 +24,16 @@ import type { MainTab } from '@/types/nexus';
 interface OnboardingTourProps {
   open: boolean;
   hasProfile: boolean;
+  supabaseConfigured: boolean;
+  cloudAuthBusy: boolean;
+  cloudAuthError: string | null;
+  cloudAuthNotice: string | null;
+  loadingUid: boolean;
   onClose: (markDone?: boolean) => void;
   onOpenUidModal: () => void;
+  onSubmitUid: (uid: string) => Promise<void> | void;
+  onSignIn: (email: string, password: string) => Promise<void>;
+  onSignUp: (email: string, password: string) => Promise<void>;
   onNavigateTab: (tab: MainTab) => void;
   onOpenThemeStudio: () => void;
 }
@@ -112,18 +124,36 @@ const TOUR_STEPS: TourStep[] = [
 export function OnboardingTour({
   open,
   hasProfile,
+  supabaseConfigured,
+  cloudAuthBusy,
+  cloudAuthError,
+  cloudAuthNotice,
+  loadingUid,
   onClose,
   onOpenUidModal,
+  onSubmitUid,
+  onSignIn,
+  onSignUp,
   onNavigateTab,
   onOpenThemeStudio
 }: OnboardingTourProps) {
   const [stepIdx, setStepIdx] = useState(0);
+  const [connectTab, setConnectTab] = useState<'uid' | 'login' | 'signup'>('uid');
+  const [uidInput, setUidInput] = useState('');
+  const [uidErr, setUidErr] = useState<string | null>(null);
+  const [emailInput, setEmailInput] = useState('');
+  const [passInput, setPassInput] = useState('');
+  const [connectedNow, setConnectedNow] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setStepIdx(0);
+    setConnectedNow(false);
+    setUidErr(null);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose(true);
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'ArrowRight') {
         setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1));
       }
@@ -134,6 +164,29 @@ export function OnboardingTour({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+
+  const handleTourUid = async (e: FormEvent) => {
+    e.preventDefault();
+    const clean = uidInput.trim();
+    if (!/^\d{9,10}$/.test(clean)) {
+      setUidErr('Digite um UID válido com 9 ou 10 dígitos.');
+      return;
+    }
+    setUidErr(null);
+    await onSubmitUid(clean);
+    setConnectedNow(true);
+  };
+
+  const handleTourAuth = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!emailInput.trim() || !passInput) return;
+    if (connectTab === 'signup') {
+      await onSignUp(emailInput.trim(), passInput);
+    } else {
+      await onSignIn(emailInput.trim(), passInput);
+      setConnectedNow(true);
+    }
+  };
 
   if (!open) return null;
 
@@ -227,31 +280,126 @@ export function OnboardingTour({
             ))}
           </ul>
 
-          {/* Ação contextual inteligente do passo */}
-          {stepIdx === 1 && !hasProfile && (
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose(true);
-                  onOpenUidModal();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:brightness-110"
-              >
-                <Search className="h-3.5 w-3.5" />
-                Digitar meu UID agora
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose(true);
-                  onNavigateTab('account');
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25"
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                Ir para Login / Conta
-              </button>
+          {/* Ação contextual inteligente do passo 2: UID ou Login direto dentro do Tutorial! */}
+          {stepIdx === 1 && (
+            <div className="rounded-2xl border border-emerald-400/30 bg-black/35 p-3.5">
+              {hasProfile || connectedNow ? (
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  Conta conectada! Pode avançar o tutorial para conhecer os recursos.
+                </div>
+              ) : (
+                <>
+                  <div className="mb-2.5 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setConnectTab('uid')}
+                      className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition ${
+                        connectTab === 'uid'
+                          ? 'bg-gradient-to-r from-amber-400 to-amber-300 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <Search className="h-3 w-3" />
+                      UID
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConnectTab('login')}
+                      className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition ${
+                        connectTab === 'login'
+                          ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <LogIn className="h-3 w-3" />
+                      Login
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConnectTab('signup')}
+                      className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition ${
+                        connectTab === 'signup'
+                          ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <UserPlus className="h-3 w-3" />
+                      Criar Conta
+                    </button>
+                  </div>
+
+                  {connectTab === 'uid' ? (
+                    <form onSubmit={handleTourUid} className="space-y-2">
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={uidInput}
+                          onChange={(e) => setUidInput(e.target.value)}
+                          placeholder="Digite seu UID (ex: 600000001)"
+                          className="flex-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-300 focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={loadingUid}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:brightness-110 disabled:opacity-60"
+                        >
+                          {loadingUid ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Search className="h-3.5 w-3.5" />
+                          )}
+                          Carregar
+                        </button>
+                      </div>
+                      {uidErr && (
+                        <div className="text-[11px] text-rose-300">{uidErr}</div>
+                      )}
+                    </form>
+                  ) : (
+                    <form onSubmit={handleTourAuth} className="space-y-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="email"
+                          value={emailInput}
+                          onChange={(e) => setEmailInput(e.target.value)}
+                          placeholder="Seu e-mail"
+                          required
+                          className="rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-300 focus:outline-none"
+                        />
+                        <input
+                          type="password"
+                          value={passInput}
+                          onChange={(e) => setPassInput(e.target.value)}
+                          placeholder="Sua senha (mín. 6)"
+                          required
+                          minLength={6}
+                          className="rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-300 focus:outline-none"
+                        />
+                      </div>
+                      {cloudAuthError && (
+                        <div className="text-[11px] text-rose-300">{cloudAuthError}</div>
+                      )}
+                      {cloudAuthNotice && (
+                        <div className="text-[11px] text-emerald-300">{cloudAuthNotice}</div>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={cloudAuthBusy || !supabaseConfigured}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 py-2 text-xs font-extrabold text-slate-950 transition hover:brightness-110 disabled:opacity-60"
+                      >
+                        {cloudAuthBusy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <KeyRound className="h-3.5 w-3.5" />
+                        )}
+                        {connectTab === 'signup' ? 'Criar Conta agora' : 'Entrar agora'}
+                      </button>
+                    </form>
+                  )}
+                </>
+              )}
             </div>
           )}
 
