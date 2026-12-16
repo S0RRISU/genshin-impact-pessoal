@@ -150,7 +150,17 @@ export function BuildCardStudio({
   onNavigateRankings
 }: BuildCardStudioProps) {
   const [tooltip, setTooltip] = useState<TooltipInfo | null>(null);
+  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
   const [exporting, setExporting] = useState(false);
+
+  const showTipAt = (
+    e: React.MouseEvent<HTMLElement>,
+    info: TooltipInfo
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setTooltipPos({ x: rect.left + rect.width / 2, y: rect.top });
+    setTooltip(info);
+  };
   const [liveLore, setLiveLore] = useState<{
     constellations: Array<{ name: string; desc: string }>;
     talents: Array<{ name: string; desc: string }>;
@@ -474,7 +484,11 @@ export function BuildCardStudio({
     }
   };
 
-  const renderConstellationTip = (cNum: number, unlocked: boolean) => {
+  const renderConstellationTip = (
+    e: React.MouseEvent<HTMLElement>,
+    cNum: number,
+    unlocked: boolean
+  ) => {
     const detail = character.constellationDetails?.[cNum - 1];
     const lore = liveLore?.constellations?.[cNum - 1];
     const name = detail?.name || lore?.name;
@@ -485,11 +499,11 @@ export function BuildCardStudio({
         : cNum === 6
           ? 'Constelação máxima — libera o pico de poder do kit.'
           : 'Aprimora mecânicas e multiplicadores do personagem.';
-    setTooltip({
+    showTipAt(e, {
       title: name
         ? `C${cNum} · ${name}`
         : `${character.name} · Constelação C${cNum}`,
-      subtitle: unlocked ? 'Desbloqueada na conta' : `Não desbloqueada (C${character.constellation})`,
+      subtitle: unlocked ? 'Ativa' : `C${character.constellation}`,
       lines: [effect || fallbackDesc],
       accent: unlocked ? elTheme.color : '#94a3b8'
     });
@@ -552,20 +566,35 @@ export function BuildCardStudio({
       >
         <div className="nexus-starfield pointer-events-none absolute inset-0 opacity-65" />
 
-        {/* Tooltip Detalhado Estilo Enka (flutua acima dos artefatos, sem cobrir a arma nem cortar no rodapé!) */}
+        {/* Tooltip Compacto Estilo Enka (segue exatamente o elemento sob o cursor!) */}
         {tooltip && (
-          <div className="nx-keep-dark-text pointer-events-none absolute bottom-[196px] left-1/2 z-40 w-[min(92%,680px)] -translate-x-1/2 rounded-2xl border border-amber-300/40 bg-slate-950/95 px-4 py-2.5 text-left text-xs shadow-2xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-display font-bold" style={{ color: tooltip.accent || '#f1c775' }}>
+          <div
+            className="nx-keep-dark-text pointer-events-none fixed z-50 w-72 rounded-xl border border-amber-300/45 bg-slate-950/95 px-3 py-2 text-left text-[11px] shadow-2xl"
+            style={
+              tooltipPos
+                ? {
+                    left: `${Math.max(16, Math.min(typeof window !== 'undefined' ? window.innerWidth - 304 : 600, tooltipPos.x - 144))}px`,
+                    top: `${Math.max(16, tooltipPos.y - 12)}px`,
+                    transform: 'translateY(-100%)'
+                  }
+                : {
+                    left: '50%',
+                    bottom: '24px',
+                    transform: 'translateX(-50%)'
+                  }
+            }
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-display text-xs font-bold" style={{ color: tooltip.accent || '#f1c775' }}>
                 ✦ {tooltip.title}
               </span>
               {tooltip.subtitle && (
-                <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">
+                <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9px] text-slate-200">
                   {tooltip.subtitle}
                 </span>
               )}
             </div>
-            <p className="mt-1 line-clamp-4 leading-relaxed text-slate-200">
+            <p className="mt-1 line-clamp-4 leading-snug text-slate-200">
               {tooltip.lines.join(' · ')}
             </p>
           </div>
@@ -626,7 +655,7 @@ export function BuildCardStudio({
                   <button
                     key={cNum}
                     type="button"
-                    onMouseEnter={() => renderConstellationTip(cNum, unlocked)}
+                    onMouseEnter={(e) => renderConstellationTip(e, cNum, unlocked)}
                     onMouseLeave={() => setTooltip(null)}
                     className={`relative flex h-10 w-10 items-center justify-center rounded-full border-2 backdrop-blur-md transition duration-200 hover:scale-110 ${
                       unlocked
@@ -676,12 +705,12 @@ export function BuildCardStudio({
                   <button
                     key={short}
                     type="button"
-                    onMouseEnter={() =>
-                      setTooltip({
+                    onMouseEnter={(e) =>
+                      showTipAt(e, {
                         title: `${label} (${short})`,
                         subtitle:
                           level !== null
-                            ? `Nível ${level}${crowned ? ' · Coroado 👑' : ''}`
+                            ? `Nv. ${level}${crowned ? ' 👑' : ''}`
                             : 'Sem dados',
                         lines: [desc],
                         accent: crowned ? '#fbbf24' : elTheme.color

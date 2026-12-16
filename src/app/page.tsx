@@ -90,6 +90,34 @@ export default function TeyvatNexusPage() {
   const [showcaseMode, setShowcaseMode] = useState<'gallery' | 'detail'>('gallery');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  // Restaura aba e modo ao recarregar a página (F5 não volta mais para a tela inicial!)
+  useEffect(() => {
+    try {
+      const savedTab = sessionStorage.getItem('teyvat-nexus-active-tab') as MainTab | null;
+      const savedMode = sessionStorage.getItem('teyvat-nexus-showcase-mode') as
+        | 'gallery'
+        | 'detail'
+        | null;
+      if (savedTab && NAV_ITEMS.some((n) => n.key === savedTab)) {
+        setActiveTab(savedTab);
+      }
+      if (savedMode === 'gallery' || savedMode === 'detail') {
+        setShowcaseMode(savedMode);
+      }
+    } catch {
+      // Ignora erro de sessionStorage
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('teyvat-nexus-active-tab', activeTab);
+      sessionStorage.setItem('teyvat-nexus-showcase-mode', showcaseMode);
+    } catch {
+      // Ignora erro de sessionStorage
+    }
+  }, [activeTab, showcaseMode]);
+
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
   const [profileError, setProfileError] = useState<string | null>(null);
