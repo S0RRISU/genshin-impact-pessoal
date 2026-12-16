@@ -20,7 +20,7 @@ export function SyncModal({
   onProfileLoaded
 }: SyncModalProps) {
   const [mode, setMode] = useState<'uid' | 'cookies' | 'json'>(initialMode);
-  const [uid, setUid] = useState('657606608');
+  const [uid, setUid] = useState('');
   const [ltuid, setLtuid] = useState('');
   const [ltoken, setLtoken] = useState('');
   const [cookieToken, setCookieToken] = useState('');
@@ -191,7 +191,7 @@ export function SyncModal({
                 type="text"
                 value={uid}
                 onChange={(e) => setUid(e.target.value)}
-                placeholder="Ex: 657606608"
+                placeholder="Ex: 600000001"
                 className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-sm text-white"
               />
             </div>

@@ -48,7 +48,7 @@ import type {
 } from '@/types/nexus';
 
 const STORAGE_KEY = 'teyvat_nexus_real_v1';
-const DEFAULT_UID = '657606608';
+const DEFAULT_UID = '';
 
 interface PersistedState {
   lastUid: string;
@@ -120,7 +120,7 @@ export default function TeyvatNexusPage() {
   }, [activeTab, showcaseMode]);
 
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
-  const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
+  const [loadingProfile, setLoadingProfile] = useState<boolean>(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [selectedCharId, setSelectedCharId] = useState<string>('');
   const [hoveredGalleryChar, setHoveredGalleryChar] = useState<CharacterBuild | null>(null);
@@ -317,6 +317,15 @@ export default function TeyvatNexusPage() {
     try {
       await supabase.auth.signOut();
       setCloudAccounts([]);
+      setProfile(null);
+      setUidQuery('');
+      setSelectedCharId('');
+      setPersist((p) => ({
+        ...p,
+        lastUid: '',
+        lastProfile: null,
+        resin: null
+      }));
       notify('Você saiu da sua conta na nuvem.');
     } finally {
       setCloudAuthBusy(false);
@@ -426,7 +435,11 @@ export default function TeyvatNexusPage() {
     }
 
     setUidQuery(targetUid);
-    void fetchRealUid(targetUid, savedSnapshot);
+    if (targetUid && /^\d{9,10}$/.test(targetUid)) {
+      void fetchRealUid(targetUid, savedSnapshot);
+    } else {
+      setLoadingProfile(false);
+    }
   }, []);
 
   useEffect(() => {
