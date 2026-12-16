@@ -714,8 +714,9 @@ html[data-theme-mode='light'] body {
 
 [data-theme-mode='light'] aside,
 [data-theme-mode='light'] header,
-[data-theme-mode='light'] footer {
-  background-color: rgba(250, 245, 236, 0.9) !important;
+[data-theme-mode='light'] footer,
+[data-theme-mode='light'] .nx-mobile-bottom-nav {
+  background-color: rgba(250, 245, 236, 0.94) !important;
   border-color: rgba(120, 95, 58, 0.2) !important;
   color: #1c1917 !important;
 }

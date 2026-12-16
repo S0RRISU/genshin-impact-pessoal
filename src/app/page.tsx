@@ -1120,13 +1120,62 @@ export default function TeyvatNexusPage() {
           )}
         </main>
 
-        <footer className="border-t border-white/10 px-4 py-4 text-xs text-slate-500">
+        <footer className="border-t border-white/10 px-4 pb-24 pt-4 text-xs text-slate-500 lg:pb-4">
           <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2">
             <span>✧ TEYVAT NEXUS · Dados Reais Verificados</span>
             <span>Sua Jornada. Seu Arquivo.</span>
           </div>
         </footer>
       </div>
+
+      {/* Barra Fixa Inferior no Mobile (estilo app nativo — sempre acessível com o polegar) */}
+      <nav
+        aria-label="Navegação mobile fixa"
+        className="nx-mobile-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-white/15 bg-[#070b14]/92 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl lg:hidden"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
+          {(
+            [
+              { key: 'overview' as MainTab, label: 'Início', icon: Home },
+              { key: 'showcase' as MainTab, label: 'Cards', icon: UserSquare2 },
+              { key: 'rankings' as MainTab, label: 'Builds', icon: Award },
+              { key: 'exploration' as MainTab, label: 'Mapa', icon: Compass }
+            ]
+          ).map(({ key, label, icon: Icon }) => {
+            const active = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleNavigateTab(key)}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition ${
+                  active
+                    ? 'bg-amber-400/15 text-amber-300'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Icon
+                  className="h-4 w-4"
+                  style={active ? { color: 'var(--nx-accent)' } : undefined}
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition ${
+              activeTab === 'goals' || activeTab === 'wishes' || activeTab === 'account'
+                ? 'bg-amber-400/15 text-amber-300'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Menu className="h-4 w-4" />
+            <span>Mais</span>
+          </button>
+        </div>
+      </nav>
 
       <ThemeStudioDrawer
         open={themeStudioOpen}
