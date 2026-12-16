@@ -797,7 +797,35 @@ export default function TeyvatNexusPage() {
                 </button>
               </form>
 
-              {renderSidebarLinks()}
+              <div className="space-y-1.5">
+                {NAV_ITEMS.filter(
+                  (item) =>
+                    item.key === 'goals' ||
+                    item.key === 'wishes' ||
+                    item.key === 'account'
+                ).map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => handleNavigateTab(item.key)}
+                      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
+                        active
+                          ? 'border-amber-300/50 bg-amber-400/15 text-white'
+                          : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      <Icon
+                        className="h-4 w-4"
+                        style={active ? { color: 'var(--nx-accent)' } : undefined}
+                      />
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="space-y-2 border-t border-white/10 pt-3">
@@ -835,14 +863,14 @@ export default function TeyvatNexusPage() {
         <header className="sticky top-0 z-30 border-b border-white/10 bg-[#070b14]/85 backdrop-blur-xl">
           <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              {/* Botão Hambúrguer (3 tracinhos) no Mobile */}
+              {/* Logo compacto no Mobile (navegação principal fica fixa na barra inferior) */}
               <button
                 type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label="Abrir menu lateral"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white transition hover:border-amber-300/50 lg:hidden"
+                onClick={() => handleNavigateTab('overview')}
+                aria-label="Ir para Visão Geral"
+                className="flex shrink-0 items-center lg:hidden"
               >
-                <Menu className="h-5 w-5" />
+                <NexusCrest className="h-8 w-8" />
               </button>
 
               <div className="min-w-0">
