@@ -621,7 +621,7 @@ export default function TeyvatNexusPage() {
       data-motion={animationsEnabled ? 'on' : 'off'}
       data-theme-mode={persist.theme.colorMode || 'dark'}
       data-theme-style={activeStyleId}
-      className="relative flex min-h-screen overflow-x-hidden"
+      className="relative flex min-h-screen overflow-x-clip"
     >
       {/* Fundo Vivo com Paisagem Oficial da Região (z-0 acima do body — agora 100% visível no hover!) */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden transition-all duration-300">
@@ -1130,7 +1130,8 @@ export default function TeyvatNexusPage() {
       {/* Barra Fixa Inferior no Mobile (estilo app nativo — sempre acessível com o polegar) */}
       <nav
         aria-label="Navegação mobile fixa"
-        className="nx-mobile-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-white/15 bg-[#070b14]/92 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl lg:hidden"
+        style={{ transform: 'translate3d(0, 0, 0)' }}
+        className="nx-mobile-bottom-nav fixed bottom-0 left-0 right-0 z-50 border-t border-white/15 bg-[#070b14]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl lg:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
           {(

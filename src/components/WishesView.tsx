@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
 import { Calculator, Gem, ShieldCheck, Sparkles, Trash2, TrendingUp } from 'lucide-react';
+import { FiveStarCelebrationModal } from '@/components/FiveStarCelebrationModal';
 import type { WishBanner, WishEntry } from '@/types/nexus';
 
 function getSinglePullFiveStarProb(nextPullIndex: number, isWeapon: boolean): number {
@@ -63,6 +64,11 @@ export function WishesView({
   const [pityNum, setPityNum] = useState(1);
   const [savedPrimos, setSavedPrimos] = useState<number>(1600);
   const [savedFates, setSavedFates] = useState<number>(5);
+  const [celebrationItem, setCelebrationItem] = useState<{
+    name: string;
+    pity: number;
+    bannerLabel: string;
+  } | null>(null);
 
   const list = wishes[activeBanner] || [];
   const isWeapon = activeBanner === 'weapon';
@@ -105,15 +111,25 @@ export function WishesView({
       day: '2-digit',
       month: '2-digit'
     });
+    const cleanName = itemName.trim();
+    const bannerLabel =
+      activeBanner === 'character'
+        ? 'Evento de Personagem'
+        : activeBanner === 'weapon'
+          ? 'Banner de Armas'
+          : 'Banner Mochileiro';
     onAddWish(activeBanner, [
       {
         id: `w_${Date.now()}`,
-        name: itemName.trim(),
+        name: cleanName,
         rarity,
         pity: pityNum,
         date: today
       }
     ]);
+    if (rarity === 5) {
+      setCelebrationItem({ name: cleanName, pity: pityNum, bannerLabel });
+    }
     setItemName('');
   };
 
@@ -161,7 +177,12 @@ export function WishesView({
   };
 
   return (
-    <div className="nexus-glass rounded-2xl p-5">
+    <>
+      <FiveStarCelebrationModal
+        item={celebrationItem}
+        onClose={() => setCelebrationItem(null)}
+      />
+      <div className="nexus-glass rounded-2xl p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-bold text-white">
@@ -436,6 +457,7 @@ export function WishesView({
           ))
         )}
       </div>
-    </div>
+      </div>
+    </>
   );
 }
