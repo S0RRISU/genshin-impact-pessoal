@@ -20,10 +20,9 @@ import {
   Sun,
   Upload
 } from 'lucide-react';
-import { DOMAIN_SCHEDULE, THEME_PRESETS } from '@/lib/demo-data';
-import { ELEMENT_THEME } from '@/lib/assets';
+import { DOMAIN_SCHEDULE } from '@/lib/demo-data';
 import type { CloudGameAccountSummary } from '@/lib/supabase-cloud';
-import type { ElementType, HomeSectionsConfig, PlayerProfile, ThemeConfig } from '@/types/nexus';
+import type { HomeSectionsConfig, PlayerProfile, ThemeConfig } from '@/types/nexus';
 
 interface AccountViewProps {
   profile: PlayerProfile | null;
@@ -47,20 +46,21 @@ interface AccountViewProps {
   onUpdateTheme: (patch: Partial<ThemeConfig>) => void;
 }
 
-const LAYOUT_DENSITY_OPTIONS: {
+type AccountSubTab = 'sync' | 'routine' | 'prefs';
+
+const LAYOUT_DENSITY_OPTIONS: Array<{
   id: ThemeConfig['layoutDensity'];
   label: string;
-  desc: string;
-}[] = [
-  { id: 'compact', label: 'Compacto', desc: 'Mais informação por tela' },
-  { id: 'comfortable', label: 'Confortável', desc: 'Equilíbrio ideal padrão' },
-  { id: 'expanded', label: 'Abrangente', desc: 'Painéis mais amplos e abertos' }
+}> = [
+  { id: 'compact', label: 'Compacto' },
+  { id: 'comfortable', label: 'Confortável' },
+  { id: 'expanded', label: 'Abrangente' }
 ];
 
-const HOME_SECTION_LABELS: {
+const HOME_SECTION_LABELS: Array<{
   key: keyof HomeSectionsConfig;
   label: string;
-}[] = [
+}> = [
   { key: 'hero', label: 'Banner Principal' },
   { key: 'roster', label: 'Avatares do Elenco' },
   { key: 'kpis', label: 'Cards de Resumo' },
@@ -89,6 +89,7 @@ export function AccountView({
   onOpenThemeStudio,
   onUpdateTheme
 }: AccountViewProps) {
+  const [subTab, setSubTab] = useState<AccountSubTab>('sync');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -133,624 +134,457 @@ export function AccountView({
 
   return (
     <div className="space-y-4">
-      {/* 1. Login da Conta na Nuvem (E-mail e Senha) */}
-      <section className="nexus-celestial-card rounded-2xl p-4 sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Cloud className="h-4 w-4 text-emerald-400" />
-            <div>
-              <h2 className="font-display text-base font-bold text-white">
-                Conta Teyvat Nexus (E-mail &amp; Senha)
-              </h2>
-              <p className="text-xs text-slate-400">
-                Entre com seu e-mail e senha cadastrados para carregar seus personagens, exploração e desejos salvos na nuvem.
-              </p>
-            </div>
-          </div>
-          {cloudUserEmail && (
-            <span className="rounded-full border border-emerald-400/45 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
-              Conectado à Nuvem
-            </span>
-          )}
+      {/* Cabeçalho compacto + Seletor de 3 sub-abas limpas */}
+      <div className="nexus-celestial-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
+        <div>
+          <h2 className="font-display text-lg font-extrabold text-white">
+            Central da Conta
+          </h2>
+          <p className="text-xs text-slate-400">
+            {profile
+              ? `${profile.nickname} · UID ${profile.uid} · ${profile.characters.length} personagens`
+              : 'Conecte sua conta na nuvem ou seu UID para sincronizar o perfil.'}
+          </p>
         </div>
 
-        {!cloudConfigured ? (
-          <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
-            Conexão com a nuvem não configurada neste ambiente.
-          </div>
-        ) : cloudUserEmail ? (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/30 p-3.5">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-400/40 bg-emerald-500/15 text-emerald-300">
-                  <Mail className="h-4 w-4" />
+        <div className="flex flex-wrap gap-1.5 rounded-xl border border-white/10 bg-black/30 p-1">
+          {(
+            [
+              { id: 'sync' as AccountSubTab, label: 'Conta & Sync', icon: Cloud },
+              { id: 'routine' as AccountSubTab, label: 'Rotina & Domínios', icon: Clock },
+              { id: 'prefs' as AccountSubTab, label: 'Preferências', icon: Settings }
+            ]
+          ).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setSubTab(id)}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                subTab === id
+                  ? 'bg-gradient-to-r from-amber-400 to-amber-300 text-slate-950 shadow'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ABA 1: CONTA & SINCRONIZAÇÃO */}
+      {subTab === 'sync' && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Login na Nuvem */}
+          <section className="nexus-glass rounded-2xl p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 font-display text-sm font-bold text-white">
+                <Cloud className="h-4 w-4 text-emerald-400" />
+                Conta na Nuvem
+              </h3>
+              {cloudUserEmail && (
+                <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                  Conectado
                 </span>
-                <div>
-                  <div className="text-xs font-bold text-white">{cloudUserEmail}</div>
-                  <div className="text-[11px] text-slate-400">
-                    {cloudAccounts.length > 0
-                      ? `${cloudAccounts.length} conta(s) vinculada(s): ${cloudAccounts
-                          .map((a) => `${a.nickname} (${a.uid})`)
-                          .join(', ')}`
-                      : 'Nenhuma conta de jogo vinculada ainda'}
-                  </div>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={cloudAuthBusy}
-                  onClick={() => void onRefreshCloud()}
-                  className="flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${cloudAuthBusy ? 'animate-spin' : ''}`} />
-                  Recarregar Nuvem
-                </button>
-                <button
-                  type="button"
-                  disabled={cloudAuthBusy}
-                  onClick={() => void onSignOut()}
-                  className="flex items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Sair
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleAuthSubmit} className="space-y-3">
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setAuthMode('signin')}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                  authMode === 'signin'
-                    ? 'border-amber-300/70 bg-amber-400/15 text-white'
-                    : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
-                }`}
-              >
-                Já tenho conta (Entrar)
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuthMode('signup')}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                  authMode === 'signup'
-                    ? 'border-amber-300/70 bg-amber-400/15 text-white'
-                    : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
-                }`}
-              >
-                Criar nova conta
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Seu e-mail"
-                className="rounded-xl border border-white/15 bg-black/35 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-amber-300/60 focus:outline-none"
-              />
-              <input
-                type="password"
-                required
-                autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Sua senha"
-                className="rounded-xl border border-white/15 bg-black/35 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-amber-300/60 focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={cloudAuthBusy}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                {cloudAuthBusy
-                  ? 'Conectando...'
-                  : authMode === 'signin'
-                    ? 'Entrar com E-mail'
-                    : 'Criar Conta'}
-              </button>
-            </div>
-
-            {cloudAuthError && (
-              <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
-                {cloudAuthError}
-              </div>
-            )}
-            {cloudAuthNotice && (
-              <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs text-emerald-200">
-                {cloudAuthNotice}
-              </div>
-            )}
-          </form>
-        )}
-      </section>
-
-      {/* 2. Sincronização Direta da Conta de Jogo */}
-      <section className="nexus-celestial-card rounded-2xl p-4 sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-base font-bold text-white">
-              Sincronização do Jogo ({profile ? profile.sourceLabel : 'Não sincronizada'})
-            </h2>
-            <p className="text-xs text-slate-400">
-              Todos os dados exibidos são estritamente reais da sua conta vinculada — nada é inventado.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => onOpenSyncModal('uid')}
-              className="flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Buscar UID
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenSyncModal('cookies')}
-              className="flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              Conectar Cookies
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenSyncModal('json')}
-              className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Importar JSON
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
-          <div className="rounded-xl border border-white/10 bg-black/30 p-3">
-            <span className="text-slate-400">Viajante / UID</span>
-            <div className="mt-0.5 font-semibold text-white">
-              {profile ? (
-                <>
-                  {profile.nickname} · <span className="font-mono">{profile.uid}</span>
-                </>
-              ) : (
-                'Aguardando conta'
               )}
             </div>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-black/30 p-3">
-            <span className="text-slate-400">Rank de Aventura</span>
-            <div className="mt-0.5 font-semibold text-amber-300">
-              {profile
-                ? `AR ${profile.level}${profile.worldLevel > 0 ? ` · Mundo ${profile.worldLevel}` : ''}`
-                : '—'}
-            </div>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-black/30 p-3">
-            <span className="text-slate-400">Abismo &amp; Conquistas</span>
-            <div className="mt-0.5 font-semibold text-white">
-              {profile
-                ? `${profile.abyss} · ${profile.achievements.toLocaleString('pt-BR')} conquistas`
-                : '—'}
-            </div>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-black/30 p-3">
-            <span className="text-slate-400">Diárias &amp; Expedições</span>
-            <div className="mt-0.5 font-semibold text-emerald-300">
-              {note
-                ? `${note.finishedTaskNum}/${note.totalTaskNum} Diárias · ${note.expeditionFinished}/${note.expeditionTotal} Expedições`
-                : 'Conecte via Cookies'}
-            </div>
-          </div>
-        </div>
-      </section>
 
-      {/* 3. Configurações do Site (dentro da aba Conta) */}
-      <section className="nexus-celestial-card rounded-2xl p-4 sm:p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Settings className="h-4 w-4 text-amber-300" />
-            <div>
-              <h3 className="font-display text-base font-bold text-white">
-                Configurações do Site
-              </h3>
-              <p className="text-[11px] text-slate-400">
-                Modo claro/noturno, animações elementais, estilo de layout, blocos iniciais, cores RGB e fotos.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenThemeStudio}
-            className="flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
-          >
-            <Palette className="h-3.5 w-3.5" />
-            Abrir Estúdio RGB &amp; Fotos
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          {/* Linha 1: Modo Claro/Noturno + Animações */}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/30 p-3.5">
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                  {isLight ? (
-                    <Sun className="h-3.5 w-3.5 text-amber-400" />
-                  ) : (
-                    <Moon className="h-3.5 w-3.5 text-sky-400" />
-                  )}
-                  Aparência: Modo Claro / Noturno
-                </div>
-                <p className="mt-0.5 text-[11px] text-slate-400">
-                  Alterne instantaneamente entre o tema galáctico noturno e o modo claro de alto contraste.
-                </p>
+            {!cloudConfigured ? (
+              <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                Nuvem indisponível neste ambiente. Use o UID ou Cookies ao lado.
               </div>
+            ) : cloudUserEmail ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/40 bg-emerald-500/15 text-emerald-300">
+                    <Mail className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-bold text-white">{cloudUserEmail}</div>
+                    <div className="truncate text-[11px] text-slate-400">
+                      {cloudAccounts.length > 0
+                        ? cloudAccounts.map((a) => `${a.nickname} (${a.uid})`).join(' · ')
+                        : 'Nenhuma conta vinculada ainda'}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={cloudAuthBusy}
+                    onClick={() => void onRefreshCloud()}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${cloudAuthBusy ? 'animate-spin' : ''}`} />
+                    Atualizar Nuvem
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cloudAuthBusy}
+                    onClick={() => void onSignOut()}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Sair
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleAuthSubmit} className="space-y-2.5">
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode('signin')}
+                    className={`rounded-lg border px-3 py-1 text-xs font-semibold transition ${
+                      authMode === 'signin'
+                        ? 'border-amber-300/70 bg-amber-400/15 text-white'
+                        : 'border-white/10 bg-white/5 text-slate-400'
+                    }`}
+                  >
+                    Entrar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode('signup')}
+                    className={`rounded-lg border px-3 py-1 text-xs font-semibold transition ${
+                      authMode === 'signup'
+                        ? 'border-amber-300/70 bg-amber-400/15 text-white'
+                        : 'border-white/10 bg-white/5 text-slate-400'
+                    }`}
+                  >
+                    Criar Conta
+                  </button>
+                </div>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Seu e-mail"
+                  className="w-full rounded-xl border border-white/15 bg-black/35 px-3 py-2 text-xs text-white placeholder:text-slate-500"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Sua senha"
+                  className="w-full rounded-xl border border-white/15 bg-black/35 px-3 py-2 text-xs text-white placeholder:text-slate-500"
+                />
+                {cloudAuthError && (
+                  <div className="rounded-lg border border-rose-400/40 bg-rose-500/15 px-3 py-1.5 text-xs text-rose-200">
+                    {cloudAuthError}
+                  </div>
+                )}
+                {cloudAuthNotice && (
+                  <div className="rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs text-emerald-200">
+                    {cloudAuthNotice}
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  disabled={cloudAuthBusy}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  {authMode === 'signin' ? 'Entrar na Nuvem' : 'Criar Conta'}
+                </button>
+              </form>
+            )}
+          </section>
+
+          {/* Sincronização do Jogo */}
+          <section className="nexus-glass rounded-2xl p-5">
+            <h3 className="mb-1 flex items-center gap-2 font-display text-sm font-bold text-white">
+              <KeyRound className="h-4 w-4 text-amber-300" />
+              Sincronizar Genshin Impact
+            </h3>
+            <p className="mb-3.5 text-xs text-slate-400">
+              Escolha como deseja puxar seus personagens, builds e exploração:
+            </p>
+
+            <div className="space-y-2">
               <button
                 type="button"
-                onClick={onToggleColorMode}
-                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                  isLight
-                    ? 'border-amber-400/60 bg-amber-400/20 text-amber-300'
-                    : 'border-sky-400/50 bg-sky-500/20 text-sky-200'
-                }`}
+                onClick={() => onOpenSyncModal('uid')}
+                className="flex w-full items-center justify-between rounded-xl border border-white/12 bg-black/30 px-3.5 py-2.5 text-left transition hover:border-amber-300/60"
               >
-                {isLight ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                {isLight ? 'Modo Claro' : 'Modo Noturno'}
+                <div>
+                  <div className="text-xs font-bold text-white">Por UID Público (Rápido)</div>
+                  <div className="text-[11px] text-slate-400">
+                    Carrega até 12 personagens da vitrine via Enka.Network
+                  </div>
+                </div>
+                <span className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold text-amber-200">
+                  Abrir
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenSyncModal('cookies')}
+                className="flex w-full items-center justify-between rounded-xl border border-emerald-400/25 bg-emerald-500/5 px-3.5 py-2.5 text-left transition hover:border-emerald-400/60"
+              >
+                <div>
+                  <div className="text-xs font-bold text-white">Cookies HoYoLAB (Completo)</div>
+                  <div className="text-[11px] text-slate-400">
+                    Libera todo o elenco, Resina ao vivo, Abismo, Teatro e Exploração
+                  </div>
+                </div>
+                <span className="rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-200">
+                  Conectar
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenSyncModal('json')}
+                className="flex w-full items-center justify-between rounded-xl border border-white/12 bg-black/30 px-3.5 py-2.5 text-left transition hover:border-sky-400/60"
+              >
+                <div className="flex items-center gap-2">
+                  <Upload className="h-4 w-4 text-sky-400" />
+                  <div>
+                    <div className="text-xs font-bold text-white">Importar Backup JSON</div>
+                    <div className="text-[11px] text-slate-400">
+                      Restaure um snapshot GOOD ou exportação anterior
+                    </div>
+                  </div>
+                </div>
+                <span className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-200">
+                  Importar
+                </span>
               </button>
             </div>
+          </section>
+        </div>
+      )}
 
-            <div className="space-y-3 rounded-xl border border-white/10 bg-black/30 p-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                    <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                    Animações dos 7 Elementos
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Escolha a intensidade e ative ou desative cada elemento individualmente.
-                  </p>
+      {/* ABA 2: ROTINA & DOMÍNIOS */}
+      {subTab === 'routine' && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <section className="nexus-glass rounded-2xl p-5 lg:col-span-5">
+            <h3 className="mb-3 flex items-center gap-2 font-display text-sm font-bold text-white">
+              <Clock className="h-4 w-4 text-sky-400" />
+              Resina Original em Tempo Real
+            </h3>
+
+            {note ? (
+              <div className="space-y-3">
+                <div className="flex items-baseline justify-between">
+                  <span className="font-mono text-2xl font-extrabold text-sky-300">
+                    {note.currentResin} / {note.maxResin}
+                  </span>
+                  <span className="text-xs text-slate-400">
+                    {recoverySecs <= 0
+                      ? 'Completa!'
+                      : `Cheia às ${etaLabel} (${recHours}h ${recMins}m)`}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={onToggleAnimations}
-                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                    animationsOn
-                      ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                      : 'border-white/15 bg-white/5 text-slate-400'
-                  }`}
-                >
-                  {animationsOn ? 'Ativadas' : 'Desativadas'}
-                </button>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-200"
+                    style={{
+                      width: `${Math.min(100, Math.round((note.currentResin / note.maxResin) * 100))}%`
+                    }}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                  <div className="rounded-xl border border-white/10 bg-black/25 p-2.5">
+                    <span className="text-slate-400">Comissões</span>
+                    <div className="font-mono text-sm font-bold text-white">
+                      {note.finishedTaskNum}/{note.totalTaskNum}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-black/25 p-2.5">
+                    <span className="text-slate-400">Expedições</span>
+                    <div className="font-mono text-sm font-bold text-white">
+                      {note.expeditionFinished}/{note.expeditionTotal}
+                    </div>
+                  </div>
+                </div>
               </div>
+            ) : (
+              <div className="rounded-xl border border-white/10 bg-black/25 p-4 text-xs text-slate-400">
+                Conecte via <strong className="text-white">Cookies HoYoLAB</strong> ou conta na nuvem para acompanhar sua Resina ao vivo.
+              </div>
+            )}
+          </section>
 
-              {/* Controle de Intensidade */}
-              <div className="flex items-center gap-3 text-[11px]">
-                <span className="shrink-0 text-slate-400">Intensidade</span>
-                <input
-                  type="range"
-                  min={20}
-                  max={100}
-                  step={5}
-                  value={Math.round((theme.animationIntensity ?? 0.75) * 100)}
-                  onChange={(e) =>
-                    onUpdateTheme({ animationIntensity: Number(e.target.value) / 100 })
-                  }
-                  className="flex-1 accent-amber-400"
-                />
-                <span className="w-9 text-right font-mono font-bold text-amber-300">
-                  {Math.round((theme.animationIntensity ?? 0.75) * 100)}%
-                </span>
-              </div>
-
-              {/* Ativar / Desativar por Elemento Individual */}
-              <div className="flex flex-wrap gap-1.5">
-                {(Object.keys(ELEMENT_THEME) as ElementType[]).map((el) => {
-                  const elOn = theme.enabledElements?.[el] ?? true;
-                  return (
-                    <button
-                      key={el}
-                      type="button"
-                      onClick={() =>
-                        onUpdateTheme({
-                          enabledElements: {
-                            Pyro: theme.enabledElements?.Pyro ?? true,
-                            Hydro: theme.enabledElements?.Hydro ?? true,
-                            Cryo: theme.enabledElements?.Cryo ?? true,
-                            Electro: theme.enabledElements?.Electro ?? true,
-                            Anemo: theme.enabledElements?.Anemo ?? true,
-                            Geo: theme.enabledElements?.Geo ?? true,
-                            Dendro: theme.enabledElements?.Dendro ?? true,
-                            [el]: !elOn
-                          }
-                        })
-                      }
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                        elOn
-                          ? ELEMENT_THEME[el].badgeClass
-                          : 'border-white/10 bg-white/5 text-slate-500 line-through'
-                      }`}
-                    >
-                      {el}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Linha 2: Estilo de Layout + Temas Rápidos */}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <div className="rounded-xl border border-white/10 bg-black/30 p-3.5">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-white">
-                <Layout className="h-3.5 w-3.5 text-sky-400" />
-                Estilo do Layout
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {LAYOUT_DENSITY_OPTIONS.map((opt) => {
-                  const active = theme.layoutDensity === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onUpdateTheme({ layoutDensity: opt.id })}
-                      className={`rounded-xl border p-2 text-left transition ${
-                        active
-                          ? 'border-amber-300/70 bg-amber-400/15 text-white'
-                          : 'border-white/10 bg-white/5 text-slate-400 hover:border-white/25 hover:text-slate-200'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">{opt.label}</div>
-                      <div className="mt-0.5 text-[10px] leading-tight text-slate-400">
-                        {opt.desc}
-                      </div>
-                    </button>
-                  );
-                })}
+          <section className="nexus-glass rounded-2xl p-5 lg:col-span-7">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-white">
+                Domínios do Dia
+              </h3>
+              <div className="flex flex-wrap gap-1">
+                {(
+                  [
+                    ['mon_thu', 'Seg / Qui'],
+                    ['tue_fri', 'Ter / Sex'],
+                    ['wed_sat', 'Qua / Sáb'],
+                    ['sun', 'Dom (Todos)']
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setSelectedDay(k)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                      selectedDay === k
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-white/5 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-black/30 p-3.5">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                  <Palette className="h-3.5 w-3.5 text-amber-300" />
-                  Temas Rápidos
-                </span>
-                <span className="text-[10px] text-slate-400">RGB livre no Estúdio</span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                {THEME_PRESETS.map((preset) => {
-                  const active = theme.presetId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() =>
-                        onUpdateTheme({
-                          presetId: preset.id,
-                          styleId: preset.styleId,
-                          accentHex: preset.accentHex,
-                          borderHex: preset.borderHex,
-                          glassOpacity: preset.glassOpacity,
-                          blurPx: preset.blurPx
-                        })
-                      }
-                      className={`flex items-center gap-2 rounded-xl border p-2 text-left transition ${
-                        active
-                          ? 'border-amber-300 bg-white/10 text-white'
-                          : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
-                      }`}
-                    >
-                      <span
-                        className="h-4 w-4 shrink-0 rounded-full border border-white/25"
-                        style={{ background: preset.previewGradient }}
-                      />
-                      <span className="truncate text-[11px] font-semibold">
-                        {preset.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Linha 3: Blocos Visíveis na Tela Inicial */}
-          <div className="rounded-xl border border-white/10 bg-black/30 p-3.5">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-white">
-                Personalizar Blocos da Tela Inicial (Visão Geral)
-              </span>
-              <span className="text-[11px] text-slate-400">
-                Escolha o que aparece na sua página inicial
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {HOME_SECTION_LABELS.map((sec) => {
-                const visible = theme.homeSections?.[sec.key] ?? true;
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {scheduleItems.map((item) => {
+                const done = Boolean(domainDone[item.id]);
                 return (
                   <button
-                    key={sec.key}
+                    key={item.id}
+                    type="button"
+                    onClick={() => onToggleDomain(item.id)}
+                    className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      done
+                        ? 'border-emerald-400/45 bg-emerald-500/10 text-emerald-200'
+                        : 'border-white/10 bg-black/25 text-slate-200 hover:border-amber-300/45'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-2">
+                      <div className="truncate font-semibold">{item.title}</div>
+                      <div className="truncate text-[10px] text-slate-400">
+                        {item.region} · {item.domain}
+                      </div>
+                    </div>
+                    <CheckCircle2
+                      className={`h-4 w-4 shrink-0 ${
+                        done ? 'text-emerald-400' : 'text-slate-600'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ABA 3: PREFERÊNCIAS RÁPIDAS (limpo, sem duplicar o Estúdio RGB!) */}
+      {subTab === 'prefs' && (
+        <section className="nexus-glass space-y-4 rounded-2xl p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-sm font-bold text-white">
+                Aparência &amp; Layout
+              </h3>
+              <p className="text-xs text-slate-400">
+                Ajustes rápidos de visualização. Para cores RGB e fundos personalizados, abra o Estúdio RGB.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenThemeStudio}
+              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 px-4 py-2 text-xs font-extrabold text-slate-950 shadow transition hover:brightness-110"
+            >
+              <Palette className="h-3.5 w-3.5" />
+              Abrir Estúdio RGB
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={onToggleColorMode}
+              className="flex items-center justify-between rounded-xl border border-white/12 bg-black/25 px-3.5 py-3 text-xs font-semibold text-white transition hover:border-amber-300/50"
+            >
+              <span className="flex items-center gap-2">
+                {isLight ? (
+                  <Sun className="h-4 w-4 text-amber-400" />
+                ) : (
+                  <Moon className="h-4 w-4 text-sky-300" />
+                )}
+                Tema
+              </span>
+              <span className="text-amber-300">{isLight ? 'Claro' : 'Noturno'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleAnimations}
+              className="flex items-center justify-between rounded-xl border border-white/12 bg-black/25 px-3.5 py-3 text-xs font-semibold text-white transition hover:border-amber-300/50"
+            >
+              <span className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-amber-300" />
+                Animações
+              </span>
+              <span className={animationsOn ? 'text-emerald-300' : 'text-slate-400'}>
+                {animationsOn ? 'Ativas' : 'Desligadas'}
+              </span>
+            </button>
+
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/12 bg-black/25 px-3.5 py-2 text-xs">
+              <span className="flex items-center gap-1.5 font-semibold text-white">
+                <Layout className="h-4 w-4 text-sky-400" />
+                Densidade
+              </span>
+              <div className="flex gap-1">
+                {LAYOUT_DENSITY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateTheme({ layoutDensity: opt.id })}
+                    className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                      theme.layoutDensity === opt.id
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-white/5 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-white/10 pt-3">
+            <div className="mb-2 text-xs font-semibold text-slate-300">
+              Seções visíveis na Tela Inicial
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {HOME_SECTION_LABELS.map(({ key, label }) => {
+                const visible = theme.homeSections?.[key] !== false;
+                return (
+                  <button
+                    key={key}
                     type="button"
                     onClick={() =>
                       onUpdateTheme({
                         homeSections: {
                           ...theme.homeSections,
-                          [sec.key]: !visible
+                          [key]: !visible
                         }
                       })
                     }
-                    className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
                       visible
-                        ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-100'
-                        : 'border-white/10 bg-white/5 text-slate-400 hover:text-slate-200'
+                        ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
+                        : 'border-white/10 bg-black/25 text-slate-400'
                     }`}
                   >
-                    {visible ? (
-                      <Eye className="h-3.5 w-3.5 text-emerald-300" />
-                    ) : (
-                      <EyeOff className="h-3.5 w-3.5 text-slate-500" />
-                    )}
-                    {sec.label}
+                    {visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                    {label}
                   </button>
                 );
               })}
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* 4. Resina Real da Conta + Calendário Oficial de Domínios */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <section className="nexus-glass rounded-2xl p-4 lg:col-span-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-white">
-              <Clock className="h-4 w-4 text-sky-400" />
-              Resina Real da Conta
-            </h3>
-            {note ? (
-              <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
-                Tempo Real
-              </span>
-            ) : (
-              <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[11px] text-slate-400">
-                Aguardando Cookies
-              </span>
-            )}
-          </div>
-
-          {note ? (
-            <div className="space-y-3">
-              <div className="rounded-xl border border-white/10 bg-black/30 p-4">
-                <div className="flex items-end justify-between">
-                  <div>
-                    <span className="text-xs text-slate-400">Resina Atual</span>
-                    <div className="font-mono text-3xl font-extrabold text-white">
-                      {note.currentResin}
-                      <span className="text-base font-normal text-slate-400">
-                        /{note.maxResin}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-right text-xs">
-                    <div className="text-slate-400">Cheia às</div>
-                    <div className="font-mono font-bold text-sky-300">{etaLabel}</div>
-                  </div>
-                </div>
-                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-amber-300"
-                    style={{
-                      width: `${Math.min(100, Math.round((note.currentResin / Math.max(1, note.maxResin)) * 100))}%`
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5 text-xs">
-                <div className="rounded-xl border border-white/10 bg-black/30 p-3">
-                  <span className="text-slate-400">Tempo p/ encher</span>
-                  <div className="mt-0.5 font-mono text-sm font-bold text-sky-300">
-                    {recoverySecs <= 0 ? 'Completa' : `${recHours}h ${recMins}m`}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-white/10 bg-black/30 p-3">
-                  <span className="text-slate-400">Diárias</span>
-                  <div className="mt-0.5 font-mono text-sm font-bold text-emerald-300">
-                    {note.finishedTaskNum}/{note.totalTaskNum}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-white/10 bg-black/30 p-3">
-                  <span className="text-slate-400">Expedições</span>
-                  <div className="mt-0.5 font-mono text-sm font-bold text-amber-300">
-                    {note.expeditionFinished}/{note.expeditionTotal}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-dashed border-white/15 bg-black/25 p-5 text-center">
-              <p className="text-xs text-slate-300">
-                Nenhum dado inventado: para acompanhar a <strong>resina exata em tempo real</strong>, diárias e expedições do UID{' '}
-                <span className="font-mono text-amber-200">{profile?.uid || 'vinculado'}</span>, conecte sua sessão via Cookies.
-              </p>
-              <button
-                type="button"
-                onClick={() => onOpenSyncModal('cookies')}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                Conectar Cookies para Resina Real
-              </button>
-            </div>
-          )}
         </section>
-
-        <section className="nexus-glass rounded-2xl p-4 lg:col-span-7">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-white">
-                Domínios de Talentos &amp; Farm
-              </h3>
-              <p className="text-xs text-slate-400">
-                Calendário oficial de livros por dia da semana.
-              </p>
-            </div>
-            <select
-              value={selectedDay}
-              onChange={(e) =>
-                setSelectedDay(
-                  e.target.value as 'mon_thu' | 'tue_fri' | 'wed_sat' | 'sun'
-                )
-              }
-              className="rounded-xl border border-white/15 bg-black/40 px-2.5 py-1.5 text-xs text-white"
-            >
-              <option value="mon_thu">Seg / Qui</option>
-              <option value="tue_fri">Ter / Sex</option>
-              <option value="wed_sat">Qua / Sáb</option>
-              <option value="sun">Domingo (Todos)</option>
-            </select>
-          </div>
-
-          <div className="space-y-2.5">
-            {scheduleItems.map((item) => {
-              const done = Boolean(domainDone[item.id]);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onToggleDomain(item.id)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
-                    done
-                      ? 'border-emerald-400/35 bg-emerald-500/10 opacity-70'
-                      : 'border-white/10 bg-black/30 hover:border-white/25'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                      {done && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
-                      <span className={done ? 'line-through' : ''}>{item.title}</span>
-                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
-                        {item.region}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] text-slate-400">{item.chars}</p>
-                  </div>
-                  <span className="shrink-0 rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-[11px] text-sky-200">
-                    {item.domain}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      </div>
+      )}
     </div>
   );
 }
