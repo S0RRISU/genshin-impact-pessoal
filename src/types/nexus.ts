@@ -12,6 +12,7 @@ export type SyncSource = 'uid' | 'cookies' | 'json';
 export type MainTab =
   | 'overview'
   | 'showcase'
+  | 'library'
   | 'goals'
   | 'rankings'
   | 'wishes'
@@ -199,6 +200,9 @@ export interface ThemeConfig {
   wallpaperDim: number;
   ambientEffect: AmbientEffect;
   animationIntensity: number;
+  borderIntensity?: number;
+  foregroundIntensity?: number;
+  lockedElement?: ElementType | 'auto';
   enabledElements: Record<ElementType, boolean>;
   layoutDensity: 'compact' | 'comfortable' | 'expanded';
   homeSections: HomeSectionsConfig;

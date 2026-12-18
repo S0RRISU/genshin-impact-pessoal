@@ -63,9 +63,9 @@ const TOUR_STEPS: TourStep[] = [
     id: 'welcome',
     kind: 'welcome',
     badge: 'Passo 1 de 8 · Apresentação',
-    title: 'Bem-vindo ao Teyvat Nexus 2.0',
+    title: 'Bem-vindo ao Teyvat Nexus',
     description:
-      'Vamos fazer um tour rapidinho por cada canto do site. Primeiro você conecta seu UID ou conta, e depois eu te mostro cada ferramenta direto na tela!',
+      'Vamos fazer um tour rápido pelo site. Primeiro conecte seu UID ou conta, e depois eu mostro cada área direto na tela.',
     accent: '#f59e0b',
     icon: Sparkles,
     navigateTo: 'overview'
@@ -110,9 +110,9 @@ const TOUR_STEPS: TourStep[] = [
     id: 'goals',
     kind: 'spotlight',
     badge: 'Passo 5 de 8 · Pré-Farm',
-    title: 'Metas & Planos 2.0',
+    title: 'Metas & Pré-Farm',
     description:
-      'Receba sugestões automáticas dos melhores personagens para melhorar agora, crie metas em 1 clique e veja quanta Resina e quantos dias de farm faltam.',
+      'Escolha o personagem e a arma que deseja conquistar e acompanhe materiais, Resina e progresso até atingir sua meta.',
     accent: '#38bdf8',
     icon: Target,
     targetSelector: '[data-tour="nav-goals"]',
@@ -122,9 +122,9 @@ const TOUR_STEPS: TourStep[] = [
     id: 'wishes',
     kind: 'spotlight',
     badge: 'Passo 6 de 8 · Gacha',
-    title: 'Desejos, Pity & Gemas 2.0',
+    title: 'Desejos & Pity',
     description:
-      'Acompanhe seu Pity 5★/4★, veja a probabilidade real do próximo tiro no Soft Pity e use o planejador de Gemas Essenciais para saber se já garante o banner.',
+      'Importe seu histórico real do jogo para acompanhar seu Pity exato, status de garantido e conquistas 5★.',
     accent: '#c084fc',
     icon: Sparkles,
     targetSelector: '[data-tour="nav-wishes"]',
@@ -531,7 +531,7 @@ export function OnboardingTour({
             </div>
           )}
 
-          {/* Passo final: atalho opcional para Estúdio RGB */}
+          {/* Passo final: atalho opcional para Aparência */}
           {isLast && (
             <div className="mt-3 flex flex-wrap gap-2">
               <button
@@ -540,35 +540,41 @@ export function OnboardingTour({
                   onClose(true);
                   onOpenThemeStudio();
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-purple-400/45 bg-purple-500/15 px-3 py-1.5 text-[11px] font-bold text-purple-200 transition hover:bg-purple-500/25"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-400/10 px-3 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-400/20"
               >
                 <Palette className="h-3.5 w-3.5" />
-                Abrir Estúdio RGB
+                Abrir Aparência
               </button>
             </div>
           )}
 
-          {/* Rodapé com pontos + navegação */}
+          {/* Rodapé com pontos + navegação (bloqueia avanço no Passo 2 sem conta/UID!) */}
           <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
             <div className="flex items-center gap-1">
-              {TOUR_STEPS.map((s, idx) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setStepIdx(idx)}
-                  aria-label={`Ir para passo ${idx + 1}`}
-                  className="h-1.5 rounded-full transition-all"
-                  style={{
-                    width: idx === stepIdx ? '18px' : '6px',
-                    backgroundColor:
-                      idx === stepIdx ? step.accent : 'rgba(148, 163, 184, 0.35)'
-                  }}
-                />
-              ))}
+              {TOUR_STEPS.map((s, idx) => {
+                const blockedDot = !hasProfile && idx > 1;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={blockedDot}
+                    onClick={() => {
+                      if (!blockedDot) setStepIdx(idx);
+                    }}
+                    aria-label={`Ir para passo ${idx + 1}`}
+                    className="h-1.5 rounded-full transition-all disabled:cursor-not-allowed disabled:opacity-30"
+                    style={{
+                      width: idx === stepIdx ? '18px' : '6px',
+                      backgroundColor:
+                        idx === stepIdx ? step.accent : 'rgba(148, 163, 184, 0.35)'
+                    }}
+                  />
+                );
+              })}
             </div>
 
             <div className="flex items-center gap-1.5">
-              {!isLast && (
+              {!isLast && step.kind !== 'connect' && (
                 <button
                   type="button"
                   onClick={() => onClose(true)}
@@ -598,11 +604,23 @@ export function OnboardingTour({
               ) : (
                 <button
                   type="button"
+                  disabled={step.kind === 'connect' && !hasProfile}
                   onClick={() => setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1))}
-                  className="inline-flex items-center gap-0.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 transition hover:brightness-110"
+                  title={
+                    step.kind === 'connect' && !hasProfile
+                      ? 'Conecte seu UID ou faça login para continuar o tour'
+                      : undefined
+                  }
+                  className="inline-flex items-center gap-0.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-slate-500"
                 >
-                  {isFirst ? 'Começar' : 'Próximo'}
-                  <ChevronRight className="h-3.5 w-3.5" />
+                  {step.kind === 'connect' && !hasProfile
+                    ? 'Conecte para continuar'
+                    : isFirst
+                      ? 'Começar'
+                      : 'Próximo'}
+                  {!(step.kind === 'connect' && !hasProfile) && (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
                 </button>
               )}
             </div>

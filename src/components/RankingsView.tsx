@@ -238,10 +238,11 @@ export function RankingsView({ characters }: RankingsViewProps) {
         </span>
       </div>
 
-      {/* Card Panorâmico de Build Ideal com Radar Calibrado e 5 Artefatos com RV% */}
+      {/* Card Panorâmico Estilo Enka.Network (3 colunas) + Radar Calibrado */}
       <BuildCardStudio
         character={character}
         evaluation={evaluation}
+        variant="enka"
         rankBadge={{
           position: selectedIdx + 1,
           total: ranked.length,

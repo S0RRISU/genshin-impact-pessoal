@@ -83,47 +83,80 @@ async function resolveWikiFileUrl(fileTitle: string): Promise<string | null> {
   return null;
 }
 
-async function searchCharacterBurstGif(charName: string): Promise<string | null> {
-  // Mapeia nomes PT -> EN quando necessário
-  const enName = charName
-    .replace(/^Shogun Raiden$/i, 'Raiden Shogun')
-    .replace(/^Viajante$/i, 'Traveler');
+function toEnglishWikiName(charName: string): string {
+  const clean = charName.trim();
+  const map: Record<string, string> = {
+    'shogun raiden': 'Raiden Shogun',
+    viajante: 'Traveler',
+    andarilho: 'Wanderer',
+    childe: 'Tartaglia',
+    'bárbara': 'Barbara',
+    barbara: 'Barbara',
+    'hutao': 'Hu Tao'
+  };
+  return map[clean.toLowerCase()] || clean;
+}
 
-  // Busca arquivos de Preview.gif ligados à página do personagem
+async function searchCharacterBurstGif(charName: string): Promise<string | null> {
+  const enName = toEnglishWikiName(charName);
+
+  // 1) Busca arquivos de Preview.gif ligados à página do personagem
   const pageImagesUrl = `https://genshin-impact.fandom.com/api.php?action=query&titles=${encodeURIComponent(
     enName
   )}&prop=images&imlimit=100&format=json`;
   const res = await fetch(pageImagesUrl, {
-    headers: { 'User-Agent': 'TeyvatNexus/1.0' },
+    headers: { 'User-Agent': 'TeyvatNexus/2.0' },
     next: { revalidate: 86400 }
   });
-  if (!res.ok) return null;
-  const json = await res.json();
-  const pages = json?.query?.pages;
-  if (!pages) return null;
-
-  const gifCandidates: string[] = [];
-  for (const page of Object.values(pages) as Array<{
-    images?: Array<{ title?: string }>;
-  }>) {
-    for (const img of page?.images || []) {
-      const t = img?.title || '';
-      if (/_Preview\.gif$/i.test(t) && !/Normal_Attack|Elemental_Skill|Hold|Tap|Plunge|Charged/i.test(t)) {
-        gifCandidates.push(t);
+  if (res.ok) {
+    const json = await res.json();
+    const pages = json?.query?.pages;
+    if (pages) {
+      const gifCandidates: string[] = [];
+      for (const page of Object.values(pages) as Array<{
+        images?: Array<{ title?: string }>;
+      }>) {
+        for (const img of page?.images || []) {
+          const t = img?.title || '';
+          if (
+            /_Preview\.gif$/i.test(t) &&
+            !/Normal_Attack|Elemental_Skill|Hold|Tap|Plunge|Charged|Dash|Sprint/i.test(t)
+          ) {
+            gifCandidates.push(t);
+          }
+        }
+      }
+      const picked = gifCandidates[gifCandidates.length - 1];
+      if (picked) {
+        const resolved = await resolveWikiFileUrl(picked);
+        if (resolved) return resolved;
       }
     }
   }
 
-  // O Burst geralmente é o último preview gif de talento da página
-  const picked = gifCandidates[gifCandidates.length - 1];
-  if (!picked) return null;
-  return resolveWikiFileUrl(picked);
+  // 2) Fallback universal na namespace File (funciona até para personagens recém-lançados no futuro!)
+  const searchUrl = `https://genshin-impact.fandom.com/api.php?action=query&list=search&srnamespace=6&srlimit=10&srsearch=${encodeURIComponent(
+    `"${enName}" "Preview.gif"`
+  )}&format=json`;
+  const res2 = await fetch(searchUrl, {
+    headers: { 'User-Agent': 'TeyvatNexus/2.0' },
+    next: { revalidate: 86400 }
+  });
+  if (!res2.ok) return null;
+  const json2 = await res2.json();
+  const hits: Array<{ title?: string }> = json2?.query?.search || [];
+  const pickedHit = hits.find(
+    (h) =>
+      h.title &&
+      /_Preview\.gif$/i.test(h.title) &&
+      !/Normal_Attack|Elemental_Skill|Hold|Tap|Plunge|Charged/i.test(h.title)
+  );
+  if (!pickedHit?.title) return null;
+  return resolveWikiFileUrl(pickedHit.title);
 }
 
 async function searchCharacterTcgDynamicSkin(charName: string): Promise<string | null> {
-  const enName = charName
-    .replace(/^Shogun Raiden$/i, 'Raiden Shogun')
-    .replace(/^Viajante$/i, 'Traveler');
+  const enName = toEnglishWikiName(charName);
   const underscored = enName.replace(/\s+/g, '_');
 
   // 1) Tenta os padrões oficiais de nome de arquivo Dynamic Skin da Wiki de Genshin

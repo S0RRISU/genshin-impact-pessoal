@@ -2,7 +2,10 @@
 
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import {
+  ArrowLeft,
+  ArrowUp,
   Award,
+  BookOpen,
   ChevronRight,
   Compass,
   HelpCircle,
@@ -22,19 +25,27 @@ import {
 import { AccountView } from '@/components/AccountView';
 import { AmbientCanvas } from '@/components/AmbientCanvas';
 import { CommandPalette } from '@/components/CommandPalette';
+import { ElementTransitionOverlay } from '@/components/ElementTransitionOverlay';
 import { ExplorationView } from '@/components/ExplorationView';
-import { GoalsView } from '@/components/GoalsView';
+import {
+  FiveStarCelebrationModal,
+  type FiveStarCelebrationItem
+} from '@/components/FiveStarCelebrationModal';
+import { GoalsView, type GoalPresetPayload } from '@/components/GoalsView';
+import { LibraryView } from '@/components/LibraryView';
 import { NexusCrest } from '@/components/NexusCrest';
 import { OnboardingTour } from '@/components/OnboardingTour';
 import { OverviewView } from '@/components/OverviewView';
 import { RankingsView } from '@/components/RankingsView';
 import { ShowcaseView } from '@/components/ShowcaseView';
+import { SplashScreen } from '@/components/SplashScreen';
 import { SyncModal } from '@/components/SyncModal';
 import { ThemeStudioDrawer } from '@/components/ThemeStudioDrawer';
 import { WelcomeAuthModal } from '@/components/WelcomeAuthModal';
 import { WishesView } from '@/components/WishesView';
 import { getRegionAtmosphere, getRegionBackgroundImage, REGION_ATMOSPHERE } from '@/lib/assets';
 import { DEFAULT_THEME_CONFIG, THEME_PRESETS } from '@/lib/demo-data';
+import { playChime } from '@/lib/sound';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   loadUserCloudData,
@@ -83,6 +94,7 @@ const DEFAULT_PERSIST: PersistedState = {
 const NAV_ITEMS: Array<{ key: MainTab; label: string; icon: typeof Home }> = [
   { key: 'overview', label: 'Visão Geral', icon: Home },
   { key: 'showcase', label: 'Personagens', icon: UserSquare2 },
+  { key: 'library', label: 'Biblioteca', icon: BookOpen },
   { key: 'goals', label: 'Metas & Planos', icon: Target },
   { key: 'rankings', label: 'Builds Ideais', icon: Award },
   { key: 'wishes', label: 'Desejos', icon: Sparkles },
@@ -92,6 +104,7 @@ const NAV_ITEMS: Array<{ key: MainTab; label: string; icon: typeof Home }> = [
 
 export default function TeyvatNexusPage() {
   const [activeTab, setActiveTab] = useState<MainTab>('overview');
+  const [prevTab, setPrevTab] = useState<MainTab>('overview');
   const [showcaseMode, setShowcaseMode] = useState<'gallery' | 'detail'>('gallery');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -127,6 +140,9 @@ export default function TeyvatNexusPage() {
   const [loadingProfile, setLoadingProfile] = useState<boolean>(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [selectedCharId, setSelectedCharId] = useState<string>('');
+  const [libraryCharQuery, setLibraryCharQuery] = useState<string | null>(null);
+  const [libraryWeaponQuery, setLibraryWeaponQuery] = useState<string | null>(null);
+  const [goalPreset, setGoalPreset] = useState<GoalPresetPayload | null>(null);
   const [hoveredGalleryChar, setHoveredGalleryChar] = useState<CharacterBuild | null>(null);
   const [uidQuery, setUidQuery] = useState<string>(DEFAULT_UID);
 
@@ -135,7 +151,135 @@ export default function TeyvatNexusPage() {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [newFiveStarAwards, setNewFiveStarAwards] = useState<FiveStarCelebrationItem[]>([]);
   const [syncInitialMode, setSyncInitialMode] = useState<'uid' | 'cookies' | 'json'>('uid');
+
+  // Detecta automaticamente 1 ou múltiplas conquistas 5★ novas (tanto ao atualizar quanto na 1ª sincronização de um UID!)
+  const checkNewFiveStarConquests = (
+    prev: PlayerProfile | null | undefined,
+    next: PlayerProfile
+  ) => {
+    const found: FiveStarCelebrationItem[] = [];
+    const isSameUidUpdate = Boolean(prev && prev.uid === next.uid && prev.characters.length > 0);
+
+    if (isSameUidUpdate && prev) {
+      const prevCharIds = new Set(prev.characters.map((c) => c.id));
+      for (const c of next.characters) {
+        if (c.rarity === 5 && !prevCharIds.has(c.id)) {
+          found.push({
+            name: c.name,
+            bannerLabel: 'Novo Personagem 5★',
+            imageUrl: c.splashUrl || c.avatarUrl
+          });
+        }
+      }
+      const prevWeapons = new Set(
+        prev.characters.filter((c) => c.weapon.rarity === 5).map((c) => c.weapon.name)
+      );
+      const seenNewWeapons = new Set<string>();
+      for (const c of next.characters) {
+        if (
+          c.weapon.rarity === 5 &&
+          c.weapon.name &&
+          !prevWeapons.has(c.weapon.name) &&
+          !seenNewWeapons.has(c.weapon.name)
+        ) {
+          seenNewWeapons.add(c.weapon.name);
+          found.push({
+            name: c.weapon.name,
+            bannerLabel: 'Nova Arma 5★',
+            imageUrl: c.weapon.iconUrl || c.avatarUrl
+          });
+        }
+      }
+    } else if (next.uid && next.characters.length > 0) {
+      // Primeira sincronização deste UID: celebra até 3 destaques 5★ (personagens/armas) uma vez por UID
+      const key = `teyvat_nexus_celebrated_uid_${next.uid}`;
+      let alreadyCelebrated = false;
+      try {
+        alreadyCelebrated = localStorage.getItem(key) === '1';
+      } catch {
+        // ignora erro de localStorage
+      }
+      if (!alreadyCelebrated) {
+        const fiveStarChars = next.characters.filter((c) => c.rarity === 5).slice(0, 2);
+        fiveStarChars.forEach((c) => {
+          found.push({
+            name: c.name,
+            bannerLabel: 'Destaque 5★ na Conta',
+            imageUrl: c.splashUrl || c.avatarUrl
+          });
+        });
+        const firstFiveStarWeapon = next.characters.find(
+          (c) => c.weapon.rarity === 5 && c.weapon.name
+        );
+        if (firstFiveStarWeapon) {
+          found.push({
+            name: firstFiveStarWeapon.weapon.name,
+            bannerLabel: 'Arma 5★ Equipada',
+            imageUrl: firstFiveStarWeapon.weapon.iconUrl || firstFiveStarWeapon.avatarUrl
+          });
+        }
+        try {
+          localStorage.setItem(key, '1');
+        } catch {
+          // ignora erro de localStorage
+        }
+      }
+    }
+
+    // Verifica também se alguma Meta salva pelo usuário foi atingida (personagem, arma ou constelação)!
+    for (const g of persist.goals) {
+      const matched = next.characters.find(
+        (c) =>
+          c.id === g.characterId ||
+          c.name.toLowerCase() === g.characterName.toLowerCase()
+      );
+      if (!matched) continue;
+
+      const tryCelebrateGoal = (suffix: string, item: FiveStarCelebrationItem) => {
+        const storageKey = `teyvat_nexus_goal_hit_${g.id}_${suffix}`;
+        try {
+          if (localStorage.getItem(storageKey) === '1') return;
+          localStorage.setItem(storageKey, '1');
+        } catch {
+          // ignora erro de localStorage
+        }
+        found.push(item);
+      };
+
+      if (g.isUpcoming) {
+        tryCelebrateGoal('char', {
+          name: matched.name,
+          bannerLabel: 'Meta Atingida · Personagem Conquistado!',
+          imageUrl: matched.splashUrl || matched.avatarUrl
+        });
+      }
+      if (
+        g.targetWeapon &&
+        g.targetWeapon !== 'Arma Assinatura' &&
+        matched.weapon.name.toLowerCase() === g.targetWeapon.toLowerCase()
+      ) {
+        tryCelebrateGoal('weapon', {
+          name: matched.weapon.name,
+          bannerLabel: `Meta Atingida · Arma de ${matched.name}!`,
+          imageUrl: matched.weapon.iconUrl || matched.avatarUrl
+        });
+      }
+      if (g.targetConstellation > 0 && matched.constellation >= g.targetConstellation) {
+        tryCelebrateGoal(`c${g.targetConstellation}`, {
+          name: `${matched.name} C${matched.constellation}`,
+          bannerLabel: 'Meta Atingida · Constelação Alcançada!',
+          imageUrl: matched.splashUrl || matched.avatarUrl
+        });
+      }
+    }
+
+    if (found.length > 0) {
+      playChime('celebrate');
+      setNewFiveStarAwards(found);
+    }
+  };
 
   // Abre o Tutorial Interativo na primeira visita; se já viu o tutorial e não tem perfil, abre o Pop-up de Login/UID
   useEffect(() => {
@@ -184,6 +328,37 @@ export default function TeyvatNexusPage() {
 
   const [persist, setPersist] = useState<PersistedState>(DEFAULT_PERSIST);
   const [hydrated, setHydrated] = useState(false);
+  const [hasCachedVisit, setHasCachedVisit] = useState(false);
+
+  // Detecta se o usuário já tem snapshot + cache em disco salvo (2ª+ visita abre em fração de segundo!)
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<PersistedState>;
+        if (parsed.lastProfile && parsed.lastProfile.characters?.length) {
+          setHasCachedVisit(true);
+        }
+      }
+    } catch {
+      // ignora
+    }
+  }, []);
+
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const [scrollPct, setScrollPct] = useState(0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      setScrollPct(Math.min(100, Math.round((y / max) * 100)));
+      setShowScrollTop(y > 320);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Autenticação e nuvem Supabase (mesmo banco genshin-impact-pessoal)
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
@@ -412,6 +587,7 @@ export default function TeyvatNexusPage() {
         };
       }
       setProfile(nextProfile);
+      checkNewFiveStarConquests(fallbackSnapshot, nextProfile);
       setSelectedCharId((curr) => curr || nextProfile.characters[0]?.id || '');
       setPersist((p) => ({
         ...p,
@@ -518,6 +694,10 @@ export default function TeyvatNexusPage() {
   };
 
   const handleNavigateTab = (tab: MainTab) => {
+    playChime('nav');
+    if (tab !== activeTab) {
+      setPrevTab(activeTab);
+    }
     if (tab === 'showcase') {
       setShowcaseMode('gallery');
     }
@@ -525,7 +705,19 @@ export default function TeyvatNexusPage() {
     setMobileMenuOpen(false);
   };
 
+  const canGoBackMobile = activeTab !== 'overview';
+
+  const handleMobileBack = () => {
+    playChime('nav');
+    if (activeTab === 'showcase' && showcaseMode === 'detail') {
+      setShowcaseMode('gallery');
+      return;
+    }
+    setActiveTab(prevTab !== activeTab ? prevTab : 'overview');
+  };
+
   const toggleAnimations = () => {
+    playChime('click');
     setPersist((p) => {
       const nextEffect = p.theme.ambientEffect === 'off' ? 'element' : 'off';
       notify(
@@ -541,6 +733,7 @@ export default function TeyvatNexusPage() {
   };
 
   const toggleColorMode = () => {
+    playChime('click');
     setPersist((p) => {
       const nextMode = p.theme.colorMode === 'light' ? 'dark' : 'light';
       notify(nextMode === 'light' ? 'Modo Claro ativado.' : 'Modo Noturno ativado.');
@@ -562,12 +755,16 @@ export default function TeyvatNexusPage() {
       : activeChar;
 
   const regionAtm = getRegionAtmosphere(visualChar?.region);
-  const activeElement = visualChar?.element || 'Geo';
+  const activeElement =
+    persist.theme.lockedElement && persist.theme.lockedElement !== 'auto'
+      ? persist.theme.lockedElement
+      : visualChar?.element || 'Geo';
   const animationsEnabled = persist.theme.ambientEffect !== 'off';
   const elementAnimAllowed =
     animationsEnabled && (persist.theme.enabledElements?.[activeElement] ?? true);
   const animLayer: 'front' | 'back' =
-    activeTab === 'overview' || (activeTab === 'showcase' && showcaseMode === 'detail')
+    (persist.theme.foregroundIntensity ?? 0.8) > 0 &&
+    (activeTab === 'overview' || (activeTab === 'showcase' && showcaseMode === 'detail'))
       ? 'front'
       : 'back';
   const activePreset = THEME_PRESETS.find((t) => t.id === persist.theme.presetId);
@@ -621,6 +818,7 @@ export default function TeyvatNexusPage() {
       data-motion={animationsEnabled ? 'on' : 'off'}
       data-theme-mode={persist.theme.colorMode || 'dark'}
       data-theme-style={activeStyleId}
+      data-element={activeElement}
       className="relative flex min-h-screen overflow-x-clip"
     >
       {/* Fundo Vivo com Paisagem Oficial da Região (z-0 acima do body — agora 100% visível no hover!) */}
@@ -686,81 +884,28 @@ export default function TeyvatNexusPage() {
         layer={animLayer}
       />
 
-      {/* Barra Lateral Fixa (Desktop) — sticky para nunca deixar espaço morto ao rolar */}
-      <aside
-        className="sticky top-0 z-20 hidden h-screen w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-white/10 p-4 transition-colors duration-300 lg:flex"
-        style={
-          isLightMode
-            ? undefined
-            : {
-                background: `linear-gradient(180deg, color-mix(in srgb, ${
-                  hoveredGalleryChar ? regionAtm.accent : persist.theme.accentHex
-                } 14%, rgba(8, 12, 22, 0.94)) 0%, color-mix(in srgb, ${
-                  regionAtm.accent
-                } 8%, rgba(5, 8, 16, 0.96)) 100%)`
-              }
-        }
-      >
-        <div>
-          <button
-            type="button"
-            onClick={() => handleNavigateTab('overview')}
-            className="mb-6 flex w-full items-center gap-3 rounded-xl p-1 text-left"
-          >
-            <NexusCrest className="h-10 w-10 shrink-0" />
-            <div>
-              <span className="flex items-center gap-1.5 font-display text-base font-bold tracking-wider text-white">
-                TEYVAT NEXUS
-                <span className="rounded-md border border-amber-300/45 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-extrabold tracking-normal text-amber-200">
-                  2.0
-                </span>
-              </span>
-              <span className="block text-[10px] uppercase tracking-[0.16em] text-slate-400">
-                {regionAtm.name} · {activeChar?.element || 'Teyvat'}
-              </span>
-            </div>
-          </button>
+      {/* Tela de Carregamento Real: 1ª vez aguarda 100% da sync + GPU decode; próximas visitas com cache em disco abrem instantaneamente! */}
+      <SplashScreen
+        profileReady={hydrated && (hasCachedVisit || (!loadingProfile && !cloudAuthBusy))}
+        fastCachedMode={hasCachedVisit}
+        backdropUrl={regionBgUrl}
+        preloadUrls={(profile?.characters || []).flatMap((c) => [
+          c.splashUrl || '',
+          c.avatarUrl || '',
+          c.weapon?.iconUrl || ''
+        ])}
+      />
 
-          <div className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-            Navegação
-          </div>
-          {renderSidebarLinks()}
-        </div>
+      {/* Fundo Elemental Interativo (sem animações de borda poluindo a tela!) */}
 
-        <div className="space-y-2.5 border-t border-white/10 pt-4">
-          <button
-            type="button"
-            onClick={toggleAnimations}
-            className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-[11px] font-medium text-slate-300 hover:border-amber-300/40"
-          >
-            <span>Animação ({activeChar?.element || 'Elemento'})</span>
-            <span className={animationsEnabled ? 'text-emerald-300' : 'text-slate-500'}>
-              {animationsEnabled ? 'ON' : 'OFF'}
-            </span>
-          </button>
-          <button
-            type="button"
-            data-tour="theme-studio"
-            onClick={() => setThemeStudioOpen(true)}
-            className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-xs font-semibold text-white transition hover:border-amber-300/50"
-          >
-            <span className="flex items-center gap-2">
-              <Palette className="h-4 w-4" style={{ color: 'var(--nx-accent)' }} />
-              Temas &amp; RGB
-            </span>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-          </button>
-        </div>
-      </aside>
-
-      {/* Menu Hambúrguer Deslizante (Mobile) */}
+      {/* Menu Hambúrguer Deslizante (Mobile — z-[60] acima da barra inferior fixa!) */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 flex bg-black/65 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-[60] flex bg-black/65 backdrop-blur-sm lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
         >
           <aside
-            className="flex h-full w-72 flex-col justify-between border-r border-amber-300/25 bg-[#060b16]/95 p-4 shadow-2xl"
+            className="flex h-full w-72 flex-col justify-between overflow-y-auto border-r border-amber-300/25 bg-[#060b16]/95 p-4 pb-8 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
@@ -800,6 +945,7 @@ export default function TeyvatNexusPage() {
               <div className="space-y-1.5">
                 {NAV_ITEMS.filter(
                   (item) =>
+                    item.key === 'library' ||
                     item.key === 'goals' ||
                     item.key === 'wishes' ||
                     item.key === 'account'
@@ -849,7 +995,7 @@ export default function TeyvatNexusPage() {
               >
                 <span className="flex items-center gap-2">
                   <Palette className="h-4 w-4" style={{ color: 'var(--nx-accent)' }} />
-                  Temas &amp; RGB
+                  Aparência
                 </span>
                 <ChevronRight className="h-4 w-4 text-slate-400" />
               </button>
@@ -858,75 +1004,125 @@ export default function TeyvatNexusPage() {
         </div>
       )}
 
-      {/* Coluna Principal */}
+      {/* Coluna Principal Full-Width (estilo cinema premium sem barra lateral pesada) */}
       <div className="z-20 flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#070b14]/85 backdrop-blur-xl">
-          <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              {/* Logo compacto no Mobile (navegação principal fica fixa na barra inferior) */}
+        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060913]/75 backdrop-blur-2xl">
+          {/* Barra sutil de progresso de rolagem no topo */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-transparent">
+            <div
+              className="h-full transition-[width] duration-150"
+              style={{
+                width: `${scrollPct}%`,
+                background: 'linear-gradient(90deg, var(--el-c1, #f1c775), var(--nx-accent, #f1c775))'
+              }}
+            />
+          </div>
+          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-3.5 py-2.5 sm:px-6">
+            {/* Marca à esquerda com largura fixa no Desktop (evita a barra de navegação se mexer ao trocar região!) */}
+            <div className="flex shrink-0 items-center gap-2 sm:w-[215px]">
+              {canGoBackMobile && (
+                <button
+                  type="button"
+                  onClick={handleMobileBack}
+                  aria-label="Voltar"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white transition hover:border-amber-300/60 lg:hidden"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleNavigateTab('overview')}
-                aria-label="Ir para Visão Geral"
-                className="flex shrink-0 items-center lg:hidden"
+                className="flex min-w-0 items-center gap-2.5 text-left transition hover:opacity-90"
               >
-                <NexusCrest className="h-8 w-8" />
+                <NexusCrest className="h-7 w-7 shrink-0 sm:h-9 sm:w-9" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 whitespace-nowrap font-display text-xs font-extrabold tracking-wider text-white sm:text-base">
+                    TEYVAT NEXUS
+                  </div>
+                  <div className="hidden truncate text-[10px] uppercase tracking-[0.14em] text-slate-400 sm:block">
+                    {regionAtm.name} · {activeChar?.element || 'Teyvat'}
+                  </div>
+                </div>
               </button>
-
-              <div className="min-w-0">
-                <div className="truncate text-[10px] uppercase tracking-widest text-slate-500">
-                  Teyvat Nexus · {regionAtm.name}
-                </div>
-                <div className="truncate text-sm font-bold text-white">
-                  {activeNavLabel}
-                </div>
-              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <form
-                onSubmit={handleQuickUidSearch}
-                className="relative hidden items-center sm:flex"
-              >
-                <input
-                  type="text"
-                  value={uidQuery}
-                  onChange={(e) => setUidQuery(e.target.value)}
-                  placeholder="Buscar UID..."
-                  className="w-40 rounded-xl border border-white/15 bg-black/45 py-1.5 pl-3 pr-8 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-300 focus:outline-none md:w-52"
-                />
-                <button
-                  type="submit"
-                  disabled={loadingProfile}
-                  className="absolute right-2 text-slate-400 hover:text-white"
-                  title="Buscar UID"
-                >
-                  <Search className="h-3.5 w-3.5" />
-                </button>
-              </form>
+            {/* Navegação Horizontal Central Flutuante (Desktop) */}
+            <nav
+              aria-label="Navegação principal"
+              className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1 backdrop-blur-md lg:flex"
+            >
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.key;
+                const shortLabel =
+                  item.key === 'overview'
+                    ? 'Início'
+                    : item.key === 'goals'
+                      ? 'Metas'
+                      : item.key === 'rankings'
+                        ? 'Builds'
+                        : item.label;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    data-tour={`nav-${item.key}`}
+                    onClick={() => handleNavigateTab(item.key)}
+                    className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 ${
+                      active
+                        ? isLightMode
+                          ? 'bg-[#1c1917] text-[#faf6ee] shadow-sm'
+                          : 'bg-[#F3EFE7] text-[#060608] shadow-sm'
+                        : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'
+                    }`}
+                  >
+                    <Icon
+                      className="h-3.5 w-3.5"
+                      style={active ? undefined : undefined}
+                    />
+                    <span>{shortLabel}</span>
+                  </button>
+                );
+              })}
+            </nav>
 
+            {/* Ações Minimalistas à direita */}
+            <div className="flex items-center gap-1.5 sm:gap-2">
               {/* Botão Busca Rápida Universal (Ctrl+K) */}
               <button
                 type="button"
                 data-tour="header-search"
                 onClick={() => setCmdOpen(true)}
                 title="Busca Rápida Universal (Ctrl+K)"
-                className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-amber-300/60 hover:text-white"
+                className="flex h-8 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.05] px-2.5 text-xs font-medium text-slate-300 transition hover:border-amber-300/60 hover:text-white"
               >
                 <Search className="h-3.5 w-3.5 text-amber-300" />
-                <span className="hidden md:inline">Busca</span>
-                <kbd className="hidden rounded border border-white/15 bg-black/30 px-1 py-0.5 font-mono text-[9px] text-slate-400 lg:inline">
+                <span className="hidden xl:inline">Buscar</span>
+                <kbd className="hidden whitespace-nowrap rounded bg-black/35 px-1.5 py-0.5 font-mono text-[9px] text-slate-400 xl:inline">
                   Ctrl K
                 </kbd>
               </button>
 
-              {/* Botão Tutorial Interativo (?) */}
+              {/* Aparência */}
+              <button
+                type="button"
+                data-tour="theme-studio"
+                onClick={() => setThemeStudioOpen(true)}
+                title="Aparência"
+                aria-label="Abrir Aparência"
+                className="hidden h-8 w-8 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-amber-300 transition hover:border-amber-300/60 sm:flex"
+              >
+                <Palette className="h-3.5 w-3.5" />
+              </button>
+
+              {/* Botão Tutorial Interativo (?) — oculto em telas muito pequenas para header mobile limpo */}
               <button
                 type="button"
                 onClick={() => setTourOpen(true)}
                 title="Abrir Tutorial Interativo"
                 aria-label="Abrir Tutorial Interativo"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-amber-300 transition hover:border-amber-300/60"
+                className="hidden h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-amber-300 transition hover:border-amber-300/60 sm:flex"
               >
                 <HelpCircle className="h-4 w-4" />
               </button>
@@ -961,11 +1157,11 @@ export default function TeyvatNexusPage() {
                     setSyncModalOpen(true);
                   }
                 }}
-                className="flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+                className="flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]"
               >
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                <span className="max-w-[125px] truncate sm:max-w-none">
-                  {loadingProfile
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 sm:h-2 sm:w-2" />
+                <span className="max-w-[66px] truncate sm:max-w-none">
+                  {loadingProfile && !profile
                     ? 'Sincronizando...'
                     : profile
                       ? `${profile.nickname} · Sync`
@@ -977,12 +1173,12 @@ export default function TeyvatNexusPage() {
         </header>
 
         <main
-          key={activeTab}
-          className={`nexus-view-enter mx-auto w-full flex-1 px-3 py-4 sm:px-4 sm:py-5 ${
-            persist.theme.layoutDensity === 'expanded' ? 'max-w-none' : 'max-w-[1360px]'
+          className={`mx-auto w-full flex-1 px-3 pb-24 pt-4 sm:px-6 sm:py-5 lg:pb-6 ${
+            persist.theme.layoutDensity === 'expanded' ? 'max-w-none' : 'max-w-[1400px]'
           }`}
         >
-          {activeTab === 'overview' && (
+          {/* Todas as 7 abas mantidas vivas em memória (Keep-Alive estilo jogo): troca de aba 0ms sem recarregar! */}
+          <div className={activeTab === 'overview' ? 'nx-page-glide block' : 'hidden'}>
             <OverviewView
               profile={profile}
               loadingProfile={loadingProfile}
@@ -1000,15 +1196,23 @@ export default function TeyvatNexusPage() {
                 setShowcaseMode('detail');
                 setActiveTab('showcase');
               }}
+              onOpenLibraryCharacter={(charName) => {
+                setLibraryCharQuery(charName);
+                setActiveTab('library');
+              }}
+              onOpenLibraryWeapon={(weaponName) => {
+                setLibraryWeaponQuery(weaponName);
+                setActiveTab('library');
+              }}
               onNavigateTab={handleNavigateTab}
               onOpenSyncModal={(mode = 'uid') => {
                 setSyncInitialMode(mode);
                 setSyncModalOpen(true);
               }}
             />
-          )}
+          </div>
 
-          {activeTab === 'showcase' && (
+          <div className={activeTab === 'showcase' ? 'nx-page-glide block' : 'hidden'}>
             <ShowcaseView
               characters={profile?.characters || []}
               selectedCharId={selectedCharId}
@@ -1023,12 +1227,34 @@ export default function TeyvatNexusPage() {
               onOpenThemeStudio={() => setThemeStudioOpen(true)}
               onNavigateTab={handleNavigateTab}
             />
-          )}
+          </div>
 
-          {activeTab === 'goals' && (
+          <div className={activeTab === 'library' ? 'nx-page-glide block' : 'hidden'}>
+            <LibraryView
+              ownedCharacters={profile?.characters || []}
+              initialCharQuery={libraryCharQuery}
+              onClearInitialChar={() => setLibraryCharQuery(null)}
+              initialWeaponQuery={libraryWeaponQuery}
+              onClearInitialWeapon={() => setLibraryWeaponQuery(null)}
+              onOpenOwnedCharDetail={(charId) => {
+                setSelectedCharId(charId);
+                setShowcaseMode('detail');
+                setActiveTab('showcase');
+              }}
+              onPlanGoal={(preset) => {
+                setGoalPreset(preset);
+                setActiveTab('goals');
+              }}
+              onNavigateTab={handleNavigateTab}
+            />
+          </div>
+
+          <div className={activeTab === 'goals' ? 'nx-page-glide block' : 'hidden'}>
             <GoalsView
               goals={persist.goals}
               characters={profile?.characters || []}
+              initialGoalPreset={goalPreset}
+              onClearGoalPreset={() => setGoalPreset(null)}
               onAddGoal={(goal) => {
                 setPersist((p) => ({ ...p, goals: [goal, ...p.goals] }));
                 notify(`Meta para ${goal.characterName} adicionada!`);
@@ -1061,13 +1287,13 @@ export default function TeyvatNexusPage() {
                 }));
               }}
             />
-          )}
+          </div>
 
-          {activeTab === 'rankings' && (
+          <div className={activeTab === 'rankings' ? 'nx-page-glide block' : 'hidden'}>
             <RankingsView characters={profile?.characters || []} />
-          )}
+          </div>
 
-          {activeTab === 'wishes' && (
+          <div className={activeTab === 'wishes' ? 'nx-page-glide block' : 'hidden'}>
             <WishesView
               activeBanner={persist.activeBanner}
               onChangeBanner={(b) => setPersist((p) => ({ ...p, activeBanner: b }))}
@@ -1097,9 +1323,9 @@ export default function TeyvatNexusPage() {
                 notify('Histórico deste banner limpo.');
               }}
             />
-          )}
+          </div>
 
-          {activeTab === 'exploration' && (
+          <div className={activeTab === 'exploration' ? 'nx-page-glide block' : 'hidden'}>
             <ExplorationView
               profile={profile}
               activeChar={activeChar}
@@ -1108,9 +1334,9 @@ export default function TeyvatNexusPage() {
                 setSyncModalOpen(true);
               }}
             />
-          )}
+          </div>
 
-          {activeTab === 'account' && (
+          <div className={activeTab === 'account' ? 'nx-page-glide block' : 'hidden'}>
             <AccountView
               profile={profile}
               cloudUserEmail={cloudUserEmail}
@@ -1144,22 +1370,37 @@ export default function TeyvatNexusPage() {
                 setPersist((p) => ({ ...p, theme: { ...p.theme, ...patch } }))
               }
             />
-          )}
+          </div>
         </main>
 
-        <footer className="border-t border-white/10 px-4 pb-24 pt-4 text-xs text-slate-500 lg:pb-4">
-          <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2">
+        <footer className="border-t border-white/10 px-4 pb-28 pt-5 text-[11px] text-slate-500 lg:pb-6">
+          <div className="mx-auto flex max-w-[1360px] flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <span>✧ TEYVAT NEXUS · Dados Reais Verificados</span>
-            <span>Sua Jornada. Seu Arquivo.</span>
+            <span className="text-[10px] text-slate-500/85">
+              Projeto independente feito por fãs, não afiliado à HoYoverse / COGNOSPHERE PTE. LTD. Todos os ativos pertencem aos seus respectivos proprietários.
+            </span>
           </div>
         </footer>
       </div>
 
-      {/* Barra Fixa Inferior no Mobile (estilo app nativo — sempre acessível com o polegar) */}
+      {/* Botão Flutuante "Voltar ao Topo" que surge ao rolar a página */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Voltar ao topo"
+          title="Voltar ao topo"
+          className="fixed bottom-24 right-4 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-amber-300/45 bg-[#080d1b]/85 text-amber-300 shadow-lg backdrop-blur-md transition hover:-translate-y-0.5 hover:border-amber-300 hover:bg-amber-400 hover:text-slate-950 lg:bottom-6 lg:right-6"
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
+      )}
+
+      {/* Barra Fixa Inferior Flutuante estilo Pílula de Vidro no Mobile (igual app cinema premium) */}
       <nav
         aria-label="Navegação mobile fixa"
         style={{ transform: 'translate3d(0, 0, 0)' }}
-        className="nx-mobile-bottom-nav fixed bottom-0 left-0 right-0 z-50 border-t border-white/15 bg-[#070b14]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl lg:hidden"
+        className="nx-mobile-bottom-nav fixed bottom-3 left-3 right-3 z-50 mx-auto max-w-md rounded-2xl border border-white/15 bg-[#070b14]/90 px-2 py-1.5 shadow-[0_12px_36px_rgba(0,0,0,0.65)] backdrop-blur-2xl lg:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
           {(
@@ -1170,7 +1411,7 @@ export default function TeyvatNexusPage() {
               { key: 'exploration' as MainTab, label: 'Mapa', icon: Compass }
             ]
           ).map(({ key, label, icon: Icon }) => {
-            const active = activeTab === key;
+            const active = !mobileMenuOpen && activeTab === key;
             return (
               <button
                 key={key}
@@ -1187,21 +1428,49 @@ export default function TeyvatNexusPage() {
                   style={active ? { color: 'var(--nx-accent)' } : undefined}
                 />
                 <span>{label}</span>
+                {active && (
+                  <span
+                    className="mt-0.5 h-1 w-1 rounded-full"
+                    style={{ backgroundColor: 'var(--nx-accent)' }}
+                  />
+                )}
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition ${
-              activeTab === 'goals' || activeTab === 'wishes' || activeTab === 'account'
-                ? 'bg-amber-400/15 text-amber-300'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Menu className="h-4 w-4" />
-            <span>Mais</span>
-          </button>
+          {(() => {
+            const maisActive =
+              mobileMenuOpen ||
+              activeTab === 'library' ||
+              activeTab === 'goals' ||
+              activeTab === 'wishes' ||
+              activeTab === 'account';
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  playChime('nav');
+                  setMobileMenuOpen(true);
+                }}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition ${
+                  maisActive
+                    ? 'bg-amber-400/15 text-amber-300'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Menu
+                  className="h-4 w-4"
+                  style={maisActive ? { color: 'var(--nx-accent)' } : undefined}
+                />
+                <span>Mais</span>
+                {maisActive && (
+                  <span
+                    className="mt-0.5 h-1 w-1 rounded-full"
+                    style={{ backgroundColor: 'var(--nx-accent)' }}
+                  />
+                )}
+              </button>
+            );
+          })()}
         </div>
       </nav>
 
@@ -1221,6 +1490,7 @@ export default function TeyvatNexusPage() {
       <SyncModal
         open={syncModalOpen}
         initialMode={syncInitialMode}
+        currentProfile={profile}
         onClose={() => setSyncModalOpen(false)}
         onProfileLoaded={(nextProfile, msg) => {
           setProfile(nextProfile);
@@ -1291,10 +1561,15 @@ export default function TeyvatNexusPage() {
         onSignUp={handleCloudSignUp}
       />
 
+      <FiveStarCelebrationModal
+        items={newFiveStarAwards}
+        onClose={() => setNewFiveStarAwards([])}
+      />
+
       {toastMsg && (
         <div
           role="status"
-          className="nexus-glass fixed right-4 top-16 z-50 rounded-xl border border-amber-300/40 px-4 py-2.5 text-xs font-medium text-white shadow-xl"
+          className="nexus-glass fixed left-1/2 top-20 z-[80] -translate-x-1/2 rounded-full border border-amber-300/40 bg-[#080d18]/92 px-5 py-2 text-xs font-semibold text-white shadow-2xl backdrop-blur-xl"
         >
           {toastMsg}
         </div>

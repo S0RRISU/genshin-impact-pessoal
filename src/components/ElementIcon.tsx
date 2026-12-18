@@ -12,7 +12,7 @@ interface ElementIconProps {
 const OFFICIAL_ELEMENT_ICON: Record<ElementType, string> = {
   Pyro: 'https://enka.network/ui/UI_Buff_Element_Fire.png',
   Hydro: 'https://enka.network/ui/UI_Buff_Element_Water.png',
-  Cryo: 'https://enka.network/ui/UI_Buff_Element_Frost.png',
+  Cryo: 'https://gi.yatta.moe/assets/UI/UI_Buff_Element_Ice.png',
   Electro: 'https://enka.network/ui/UI_Buff_Element_Electric.png',
   Anemo: 'https://enka.network/ui/UI_Buff_Element_Wind.png',
   Geo: 'https://enka.network/ui/UI_Buff_Element_Rock.png',
@@ -32,20 +32,11 @@ function ElementSvgFallback({
   switch (element) {
     case 'Cryo':
       return (
-        <svg viewBox="0 0 24 24" className={className} fill="none" aria-label="Cryo">
-          <path
-            d="M12 2v20M3.34 7l17.32 10M20.66 7L3.34 17"
-            stroke={color}
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-          <path
-            d="M12 5.2L10 3.2M12 5.2l2-2M12 18.8l-2 2M12 18.8l2 2M6.2 8.7L3.8 8.3M6.2 8.7L5.6 11M17.8 15.3l2.4.4M17.8 15.3l.6-2.3M17.8 8.7l2.4-.4M17.8 8.7l.6 2.3M6.2 15.3l-2.4.4M6.2 15.3l-.6-2.3"
-            stroke={color}
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-          <polygon points="12,8.5 15,10.2 15,13.8 12,15.5 9,13.8 9,10.2" fill={color} fillOpacity="0.45" />
+        <svg viewBox="0 0 24 24" className={className} fill={color} aria-label="Cryo">
+          {/* Símbolo oficial Cryo do Genshin Impact: cristal losangular simétrico com 4 pontas cardeais e 4 facetas diagonais */}
+          <path d="M12 1.2L14.2 7.2L12 9.4L9.8 7.2L12 1.2ZM12 22.8L9.8 16.8L12 14.6L14.2 16.8L12 22.8ZM1.2 12L7.2 9.8L9.4 12L7.2 14.2L1.2 12ZM22.8 12L16.8 14.2L14.6 12L16.8 9.8L22.8 12Z" />
+          <path d="M4.6 4.6L9.4 6.7L8.1 8.1L6.7 9.4L4.6 4.6ZM19.4 4.6L17.3 9.4L15.9 8.1L14.6 6.7L19.4 4.6ZM4.6 19.4L6.7 14.6L8.1 15.9L9.4 17.3L4.6 19.4ZM19.4 19.4L14.6 17.3L15.9 15.9L17.3 14.6L19.4 19.4Z" fillOpacity="0.88" />
+          <polygon points="12,9.8 14.2,12 12,14.2 9.8,12" />
         </svg>
       );
     case 'Pyro':

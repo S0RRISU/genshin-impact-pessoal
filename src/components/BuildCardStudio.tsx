@@ -69,6 +69,8 @@ interface BuildCardStudioProps {
   onZoom?: () => void;
   onOpenThemeStudio?: () => void;
   onNavigateRankings?: () => void;
+  /** 'akasha' = padrão da aba Personagens; 'enka' = estilo Enka.Network 3 colunas + Radar para a aba Builds */
+  variant?: 'akasha' | 'enka';
 }
 
 const ELEMENT_BACKDROP: Record<
@@ -147,7 +149,8 @@ export function BuildCardStudio({
   rankBadge,
   onZoom,
   onOpenThemeStudio,
-  onNavigateRankings
+  onNavigateRankings,
+  variant = 'akasha'
 }: BuildCardStudioProps) {
   const [tooltip, setTooltip] = useState<TooltipInfo | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
@@ -571,44 +574,46 @@ export function BuildCardStudio({
       >
         <div className="nexus-starfield pointer-events-none absolute inset-0 opacity-65" />
 
-        {/* Modal Interativo de Detalhes (Mobile & PC ao clicar em Constelações ou Talentos) */}
+        {/* Mini-notificação discreta ancorada no ponto clicado (sem pop-up cobrindo a tela!) */}
         {pinnedTip && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
-            onClick={() => setPinnedTip(null)}
+            className="nx-keep-dark-text fixed z-50 w-72 rounded-xl border border-amber-300/45 bg-slate-950/95 p-3 text-left text-[11px] shadow-2xl backdrop-blur-md"
+            style={
+              tooltipPos
+                ? {
+                    left: `${Math.max(12, Math.min(typeof window !== 'undefined' ? window.innerWidth - 300 : 600, tooltipPos.x - 144))}px`,
+                    top: `${Math.max(12, Math.min(typeof window !== 'undefined' ? window.innerHeight - 220 : 400, tooltipPos.y - 10))}px`
+                  }
+                : { right: '16px', top: '80px' }
+            }
           >
-            <div
-              className="nx-keep-dark-text w-full max-w-md rounded-2xl border border-amber-300/45 bg-slate-950/95 p-5 text-left shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span
-                    className="font-display text-base font-extrabold"
-                    style={{ color: pinnedTip.accent || '#f1c775' }}
-                  >
-                    ✦ {pinnedTip.title}
-                  </span>
-                  {pinnedTip.subtitle && (
-                    <div className="mt-1">
-                      <span className="inline-block rounded-md border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-200">
-                        {pinnedTip.subtitle}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPinnedTip(null)}
-                  className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-bold text-slate-300 hover:bg-white/15 hover:text-white"
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span
+                  className="font-display text-xs font-extrabold"
+                  style={{ color: pinnedTip.accent || '#f1c775' }}
                 >
-                  Fechar
-                </button>
+                  ✦ {pinnedTip.title}
+                </span>
+                {pinnedTip.subtitle && (
+                  <div className="mt-0.5">
+                    <span className="inline-block rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-slate-200">
+                      {pinnedTip.subtitle}
+                    </span>
+                  </div>
+                )}
               </div>
-              <p className="mt-3 max-h-[52vh] overflow-y-auto whitespace-pre-line text-xs leading-relaxed text-slate-200 sm:text-sm">
-                {pinnedTip.lines.join('\n\n')}
-              </p>
+              <button
+                type="button"
+                onClick={() => setPinnedTip(null)}
+                className="shrink-0 rounded-md border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] font-bold text-slate-300 hover:bg-white/15 hover:text-white"
+              >
+                ✕
+              </button>
             </div>
+            <p className="mt-2 max-h-40 overflow-y-auto whitespace-pre-line text-[11px] leading-relaxed text-slate-200">
+              {pinnedTip.lines.join('\n\n')}
+            </p>
           </div>
         )}
 
@@ -646,7 +651,283 @@ export function BuildCardStudio({
           </div>
         )}
 
-        {/* CORPO PRINCIPAL (Proporção & Limpeza Fiel ao Enka.Network + Akasha.cv) */}
+        {/* CORPO PRINCIPAL: Enka.Network (3 colunas + Radar na aba Builds) OU Akasha.cv (aba Personagens intacta!) */}
+        {variant === 'enka' ? (
+          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12">
+            {/* COLUNA 1 ENKA (Esquerda): Arte Full-Bleed + C1-C6 na direita + Talentos embaixo */}
+            <div className="relative min-h-[420px] overflow-hidden lg:col-span-4">
+              <img
+                src={heroImageUrl}
+                alt={character.name}
+                className="h-full w-full object-cover transition-transform duration-500"
+                style={{
+                  transform: `scale(${heroZoom})`,
+                  objectPosition: `${heroPosX}% ${heroPosY}%`,
+                  WebkitMaskImage:
+                    'linear-gradient(to right, #000 66%, transparent 100%)',
+                  maskImage: 'linear-gradient(to right, #000 66%, transparent 100%)'
+                }}
+                onError={(e) => {
+                  e.currentTarget.src = character.avatarUrl;
+                }}
+              />
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/80 via-black/35 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
+
+              <div className="absolute left-4 top-3.5 z-20">
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-black/55 px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest text-amber-200 backdrop-blur">
+                  Enka Showcase
+                </span>
+                <h2 className="mt-1 font-display text-2xl font-extrabold text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+                  {character.name}
+                </h2>
+                <div className="mt-0.5 flex items-center gap-2.5 text-xs font-semibold text-white/90 drop-shadow">
+                  <span>Nv. {character.level}/90</span>
+                  <span className="inline-flex items-center gap-1 text-amber-200">
+                    <Heart className="h-3 w-3 fill-amber-200/40" />
+                    {character.friendship}
+                  </span>
+                  <ElementIcon element={character.element} className="h-4 w-4" color={elTheme.color} />
+                </div>
+              </div>
+
+              {/* Coluna vertical C1-C6 estilo Enka (borda direita da arte) */}
+              <div className="absolute right-3 top-14 z-20 flex flex-col gap-2">
+                {[1, 2, 3, 4, 5, 6].map((cNum) => {
+                  const unlocked = cNum <= character.constellation;
+                  const iconUrl = constIcons[cNum - 1];
+                  return (
+                    <button
+                      key={cNum}
+                      type="button"
+                      onMouseEnter={(e) => renderConstellationTip(e, cNum, unlocked)}
+                      onMouseLeave={() => setTooltip(null)}
+                      onClick={() => setPinnedTip(buildConstellationInfo(cNum, unlocked))}
+                      className={`relative flex h-9 w-9 items-center justify-center rounded-full border-2 backdrop-blur-md transition hover:scale-110 ${
+                        unlocked ? 'text-white shadow-lg' : 'border-white/20 bg-black/65 text-slate-400'
+                      }`}
+                      style={
+                        unlocked
+                          ? {
+                              borderColor: elTheme.color,
+                              background: `radial-gradient(circle, ${elTheme.glow}, rgba(10,14,24,0.88))`
+                            }
+                          : undefined
+                      }
+                    >
+                      {iconUrl ? (
+                        <img
+                          src={iconUrl}
+                          alt={`C${cNum}`}
+                          className={`h-6 w-6 object-contain ${unlocked ? 'opacity-100' : 'opacity-35 grayscale'}`}
+                        />
+                      ) : (
+                        <span className="text-[10px] font-bold">C{cNum}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Talentos horizontais na base esquerda (estilo clássico Enka.Network) */}
+              <div className="absolute bottom-3.5 left-4 z-20 flex items-center gap-3">
+                {talentList.map(({ label, short, level, iconUrl, Icon, desc }) => {
+                  const crowned = level !== null && level >= 10;
+                  return (
+                    <button
+                      key={short}
+                      type="button"
+                      onClick={() =>
+                        setPinnedTip({
+                          title: `${label} (${short})`,
+                          subtitle: level !== null ? `Nv. ${level}${crowned ? ' · Coroado 👑' : ''}` : 'Sem dados',
+                          lines: [desc],
+                          accent: crowned ? '#fbbf24' : elTheme.color
+                        })
+                      }
+                      className="flex flex-col items-center transition hover:scale-110"
+                    >
+                      <div
+                        className={`flex h-11 w-11 items-center justify-center rounded-full border-2 bg-slate-950/85 p-1.5 ${
+                          crowned ? 'border-amber-300' : 'border-white/30'
+                        }`}
+                      >
+                        {iconUrl ? (
+                          <img src={iconUrl} alt={label} className="h-full w-full object-contain" />
+                        ) : (
+                          <Icon className="h-4 w-4 text-white" />
+                        )}
+                      </div>
+                      <span
+                        className={`-mt-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] font-extrabold leading-none ${
+                          crowned
+                            ? 'border-amber-200 bg-amber-400 text-slate-950'
+                            : 'border-white/30 bg-slate-950 text-white'
+                        }`}
+                      >
+                        {level ?? '—'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* COLUNA 2 ENKA (Centro): Arma + Tabela Vertical de Atributos + Radar Calibrado */}
+            <div className="flex flex-col justify-between border-y border-white/10 p-4 lg:col-span-4 lg:border-x lg:border-y-0">
+              <div>
+                {/* Arma estilo Enka */}
+                <div className="mb-3 flex items-center gap-3 rounded-xl border border-white/12 bg-black/35 p-2.5">
+                  <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-amber-300/45 bg-gradient-to-br from-amber-500/20 to-black/60 p-1">
+                    {character.weapon.iconUrl ? (
+                      <img src={character.weapon.iconUrl} alt={character.weapon.name} className="h-full w-full object-contain" />
+                    ) : (
+                      <Swords className="m-auto h-7 w-7 text-amber-300" />
+                    )}
+                    <span className="absolute bottom-0 left-0 right-0 bg-black/75 text-center text-[9px] text-amber-300">
+                      {'★'.repeat(character.weapon.rarity)}
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-display text-sm font-bold text-white">{character.weapon.name}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                      {character.weapon.baseAtk !== null && (
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-white">ATQ {character.weapon.baseAtk}</span>
+                      )}
+                      {character.weapon.subStat && (
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-amber-200">{character.weapon.subStat}</span>
+                      )}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 font-mono text-[11px]">
+                      <span className="font-bold text-amber-300">R{character.weapon.refinement}</span>
+                      <span className="text-slate-300">Nv. {character.weapon.level}/90</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tabela Vertical de Atributos estilo Enka */}
+                <div className="space-y-0.5 rounded-xl border border-white/10 bg-black/25 p-2">
+                  {statsRows.map((row) => (
+                    <div key={row.label} className="flex items-center justify-between rounded-lg px-2 py-1 text-xs hover:bg-white/5">
+                      <span className="text-white/80">{row.label}</span>
+                      <span className="font-mono text-sm font-extrabold" style={{ color: row.highlight || '#ffffff' }}>
+                        {row.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Gráfico Radar Calibrado + Selo da Build Ideal integrados no estilo Enka */}
+              <div className="mt-3 flex flex-col items-center rounded-xl border border-white/10 bg-black/30 p-3">
+                <RadarChart axes={evaluation.radarAxes} color={elTheme.color} />
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                  <BuildTierSeal tier={evaluation.tier} score={evaluation.idealScore} size="md" />
+                  <span className="rounded-lg border border-white/15 bg-black/45 px-2.5 py-1 font-mono text-xs font-bold text-white">
+                    {evaluation.totalRv}% RV
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* COLUNA 3 ENKA (Direita): Pilha Vertical dos 5 Artefatos (icônico do Enka.Network!) */}
+            <div className="flex flex-col justify-between gap-2 p-4 lg:col-span-4">
+              {evaluation.pieceEvals.length === 0 ? (
+                <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/25 p-4 text-center text-xs text-slate-300">
+                  Nenhum artefato detalhado disponível neste personagem.
+                </div>
+              ) : (
+                evaluation.pieceEvals.map(({ piece: art, cv, rv, tier }) => {
+                  const parts = art.mainStat.trim().split(/\s+/);
+                  const val = parts.length > 1 ? parts[parts.length - 1] : '';
+                  const lbl = parts.length > 1 ? parts.slice(0, -1).join(' ') : art.mainStat;
+                  const shortLbl = lbl
+                    .replace('Dano Crítico', 'Dano C.')
+                    .replace('Taxa Crítica', 'Taxa C.')
+                    .replace('Proficiência Elemental', 'Prof.')
+                    .replace('Recarga de Energia', 'Recarga')
+                    .replace('Bônus de Dano ', 'Dano ')
+                    .replace('Bônus de Cura', 'Cura');
+
+                  return (
+                    <div
+                      key={art.slot}
+                      className="flex items-center gap-2.5 rounded-xl bg-black/45 px-2.5 py-2 transition hover:bg-black/60"
+                      style={{ border: `1.5px solid ${tier.color}` }}
+                    >
+                      {/* Artefato + Principal (esquerda da faixa Enka) */}
+                      <div className="flex w-[98px] shrink-0 items-center gap-2 border-r border-white/10 pr-2">
+                        <div className="relative shrink-0">
+                          <img src={art.iconUrl} alt={art.slot} className="h-10 w-10 object-contain drop-shadow" />
+                          <span className="absolute -bottom-1 -right-1 rounded bg-black/85 px-1 font-mono text-[9px] font-bold text-amber-200">
+                            +{art.level}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1 leading-tight">
+                          <div className="truncate text-[9px] font-semibold text-slate-300">{shortLbl}</div>
+                          <div className="font-mono text-xs font-extrabold text-white">{val}</div>
+                          <div className="mt-0.5 font-mono text-[9px] font-bold" style={{ color: tier.color }}>
+                            {rv}% RV
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 4 Substatus em grade 2x2 (clássico Enka.Network) */}
+                      <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-2 gap-y-1 text-[10px]">
+                        {art.substats.map((sub, idx) => {
+                          const statKey = mapSubstatLabelToKey(sub.label, sub.isPercent);
+                          const isUseful = statKey ? usefulSet.has(statKey) : false;
+                          const isCrit = statKey === 'critRate' || statKey === 'critDmg';
+                          return (
+                            <div key={idx} className="flex items-center justify-between gap-1 truncate">
+                              <span
+                                className={`truncate ${
+                                  isCrit ? 'text-amber-200' : isUseful ? 'text-emerald-300' : 'text-white/45'
+                                }`}
+                              >
+                                {sub.label
+                                  .replace('Taxa Crítica', 'Taxa')
+                                  .replace('Dano Crítico', 'Dano C.')
+                                  .replace('Proficiência Elemental', 'Prof.')
+                                  .replace('Recarga de Energia', 'Recarga')}
+                              </span>
+                              <span
+                                className={`shrink-0 font-mono font-bold ${
+                                  isCrit ? 'text-amber-100' : isUseful ? 'text-emerald-200' : 'text-white/60'
+                                }`}
+                              >
+                                +{sub.value}
+                                {sub.isPercent ? '%' : ''}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <span className="hidden font-mono text-[9px] text-slate-400 sm:inline">
+                        {cv.toFixed(0)}CV
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+
+              {activeSets.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {activeSets.map(([setName, count]) => (
+                    <span
+                      key={setName}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300"
+                    >
+                      {setName} ×{count >= 4 ? 4 : 2}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+        <>
+        {/* CORPO PRINCIPAL (Proporção & Limpeza Fiel ao Akasha.cv — aba Personagens intacta!) */}
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12">
           {/* ZONA ESQUERDA: Arte Full-Bleed + C1-C6 + Talentos */}
           <div className="relative min-h-[370px] overflow-hidden lg:col-span-5">
@@ -1159,6 +1440,8 @@ export function BuildCardStudio({
             </div>
           </div>
         </div>
+        </>
+        )}
       </section>
     </div>
   );

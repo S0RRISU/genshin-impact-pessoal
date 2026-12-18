@@ -14,6 +14,7 @@ import {
   Swords,
   Trophy
 } from 'lucide-react';
+import { AnimatedRing } from '@/components/AnimatedRing';
 import { ElementIcon } from '@/components/ElementIcon';
 import {
   ELEMENT_THEME,
@@ -96,14 +97,25 @@ export function ExplorationView({
               Toque em qualquer região para expandir e ver sub-áreas, Estátuas dos Sete, oferendas, tribos e chefes derrotados da sua conta.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenSyncModal('cookies')}
-            className="flex items-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
-          >
-            <KeyRound className="h-3.5 w-3.5" />
-            Atualizar Exploração
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="https://act.hoyolab.com/ys/app/interactive-map/index.html?lang=pt-pt"
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+            >
+              <Compass className="h-3.5 w-3.5" />
+              Mapa Interativo Oficial
+            </a>
+            <button
+              type="button"
+              onClick={() => onOpenSyncModal('cookies')}
+              className="flex items-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              Atualizar Exploração
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -296,25 +308,24 @@ export function ExplorationView({
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="font-mono text-base font-extrabold text-amber-200">
-                          {displayPct}%
-                        </span>
-                        <span className="rounded-lg border border-white/10 bg-white/5 p-1 text-slate-300">
+                      {/* Medidor Circular Radial Vivo (anima 0% → N% na 1ª visualização!) */}
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <AnimatedRing
+                          percent={displayPct}
+                          size={48}
+                          strokeWidth={3.2}
+                          color={
+                            ELEMENT_THEME[getRegionFallbackElement(reg.name) || 'Anemo'].color
+                          }
+                        />
+                        <span className="rounded-full border border-white/10 bg-white/5 p-1.5 text-slate-300">
                           {isExpanded ? (
-                            <ChevronUp className="h-4 w-4" />
+                            <ChevronUp className="h-3.5 w-3.5" />
                           ) : (
-                            <ChevronDown className="h-4 w-4" />
+                            <ChevronDown className="h-3.5 w-3.5" />
                           )}
                         </span>
                       </div>
-                    </div>
-
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-sky-400 via-amber-300 to-emerald-400 transition-all duration-500"
-                        style={{ width: `${Math.min(100, displayPct)}%` }}
-                      />
                     </div>
                   </button>
 
@@ -361,8 +372,14 @@ export function ExplorationView({
                                     </div>
                                     <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
                                       <div
-                                        className="h-full rounded-full bg-gradient-to-r from-sky-400 to-amber-300"
-                                        style={{ width: `${Math.min(100, area.percentage)}%` }}
+                                        className="h-full rounded-full transition-all duration-700"
+                                        style={{
+                                          width: `${Math.min(100, area.percentage)}%`,
+                                          backgroundColor:
+                                            ELEMENT_THEME[
+                                              getRegionFallbackElement(reg.name) || 'Anemo'
+                                            ].color
+                                        }}
                                       />
                                     </div>
                                   </div>

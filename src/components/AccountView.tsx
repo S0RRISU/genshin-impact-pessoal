@@ -304,55 +304,36 @@ export function AccountView({
               Escolha como deseja puxar seus personagens, builds e exploração:
             </p>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <button
                 type="button"
                 onClick={() => onOpenSyncModal('uid')}
-                className="flex w-full items-center justify-between rounded-xl border border-white/12 bg-black/30 px-3.5 py-2.5 text-left transition hover:border-amber-300/60"
+                className="flex w-full items-center justify-between rounded-xl border border-white/12 bg-black/30 px-3.5 py-3 text-left transition hover:border-amber-300/60"
               >
                 <div>
-                  <div className="text-xs font-bold text-white">Por UID Público (Rápido)</div>
+                  <div className="text-xs font-bold text-white">Conectar pelo Meu UID (Mais Fácil)</div>
                   <div className="text-[11px] text-slate-400">
-                    Carrega até 12 personagens da vitrine via Enka.Network
+                    Basta digitar os 9 dígitos do seu perfil no jogo — com guia passo a passo
                   </div>
                 </div>
                 <span className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold text-amber-200">
-                  Abrir
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onOpenSyncModal('cookies')}
-                className="flex w-full items-center justify-between rounded-xl border border-emerald-400/25 bg-emerald-500/5 px-3.5 py-2.5 text-left transition hover:border-emerald-400/60"
-              >
-                <div>
-                  <div className="text-xs font-bold text-white">Cookies HoYoLAB (Completo)</div>
-                  <div className="text-[11px] text-slate-400">
-                    Libera todo o elenco, Resina ao vivo, Abismo, Teatro e Exploração
-                  </div>
-                </div>
-                <span className="rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-200">
                   Conectar
                 </span>
               </button>
 
               <button
                 type="button"
-                onClick={() => onOpenSyncModal('json')}
-                className="flex w-full items-center justify-between rounded-xl border border-white/12 bg-black/30 px-3.5 py-2.5 text-left transition hover:border-sky-400/60"
+                onClick={() => onOpenSyncModal('cookies')}
+                className="flex w-full items-center justify-between rounded-xl border border-emerald-400/25 bg-emerald-500/5 px-3.5 py-3 text-left transition hover:border-emerald-400/60"
               >
-                <div className="flex items-center gap-2">
-                  <Upload className="h-4 w-4 text-sky-400" />
-                  <div>
-                    <div className="text-xs font-bold text-white">Importar Backup JSON</div>
-                    <div className="text-[11px] text-slate-400">
-                      Restaure um snapshot GOOD ou exportação anterior
-                    </div>
+                <div>
+                  <div className="text-xs font-bold text-white">Conta Completa HoYoLAB (Opcional)</div>
+                  <div className="text-[11px] text-slate-400">
+                    Mostra onde copiar os cookies no site da HoYoLAB para liberar todo o elenco e Resina
                   </div>
                 </div>
-                <span className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-200">
-                  Importar
+                <span className="rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-200">
+                  Guia
                 </span>
               </button>
             </div>
@@ -409,6 +390,16 @@ export function AccountView({
                 Conecte via <strong className="text-white">Cookies HoYoLAB</strong> ou conta na nuvem para acompanhar sua Resina ao vivo.
               </div>
             )}
+
+            <a
+              href="https://act.hoyolab.com/ys/event/signin-sea-v3/index.html?act_id=e202102251931481"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-amber-300/35 bg-amber-400/10 px-3.5 py-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-400/20"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Abrir Check-in Diário Oficial HoYoLAB
+            </a>
           </section>
 
           <section className="nexus-glass rounded-2xl p-5 lg:col-span-7">
@@ -474,7 +465,7 @@ export function AccountView({
         </div>
       )}
 
-      {/* ABA 3: PREFERÊNCIAS RÁPIDAS (limpo, sem duplicar o Estúdio RGB!) */}
+      {/* ABA 3: PREFERÊNCIAS RÁPIDAS */}
       {subTab === 'prefs' && (
         <section className="nexus-glass space-y-4 rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -483,17 +474,36 @@ export function AccountView({
                 Aparência &amp; Layout
               </h3>
               <p className="text-xs text-slate-400">
-                Ajustes rápidos de visualização. Para cores RGB e fundos personalizados, abra o Estúdio RGB.
+                Ajustes rápidos de visualização. Para temas e papéis de parede, abra Aparência.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenThemeStudio}
-              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 px-4 py-2 text-xs font-extrabold text-slate-950 shadow transition hover:brightness-110"
-            >
-              <Palette className="h-3.5 w-3.5" />
-              Abrir Estúdio RGB
-            </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    if ('caches' in window) {
+                      const keys = await caches.keys();
+                      await Promise.all(keys.map((k) => caches.delete(k)));
+                    }
+                    sessionStorage.clear();
+                  } catch {
+                    // ignora
+                  }
+                  window.location.reload();
+                }}
+                className="flex items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/20"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Limpar Cache
+              </button>
+              <button
+                type="button"
+                onClick={onOpenThemeStudio}
+                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 px-4 py-2 text-xs font-extrabold text-slate-950 shadow transition hover:brightness-110"
+              >
+                <Palette className="h-3.5 w-3.5" />
+                Abrir Aparência
+              </button>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -548,6 +558,54 @@ export function AccountView({
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="border-t border-white/10 pt-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-white/10 bg-black/25 p-3.5">
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-white">Intensidade do Fundo Elemental</span>
+                  <span className="font-mono font-bold text-emerald-300">
+                    {Math.round((theme.animationIntensity ?? 0.75) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  value={theme.animationIntensity ?? 0.75}
+                  onChange={(e) =>
+                    onUpdateTheme({ animationIntensity: Number(e.target.value) })
+                  }
+                  className="w-full accent-emerald-400"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateTheme({
+                    foregroundIntensity: (theme.foregroundIntensity ?? 0.8) > 0 ? 0 : 0.85
+                  })
+                }
+                className="flex items-center justify-between rounded-xl border border-white/10 bg-black/25 px-3.5 py-3 text-xs font-semibold text-white transition hover:border-amber-300/50"
+              >
+                <span className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-sky-300" />
+                  Efeitos Elementais na Frente
+                </span>
+                <span
+                  className={
+                    (theme.foregroundIntensity ?? 0.8) > 0
+                      ? 'text-emerald-300'
+                      : 'text-slate-400'
+                  }
+                >
+                  {(theme.foregroundIntensity ?? 0.8) > 0 ? 'Ativos' : 'Desligados'}
+                </span>
+              </button>
             </div>
           </div>
 

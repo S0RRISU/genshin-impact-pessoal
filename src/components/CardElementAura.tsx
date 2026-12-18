@@ -5,6 +5,8 @@ import type { ElementType } from '@/types/nexus';
 
 interface CardElementAuraProps {
   element: ElementType;
+  /** 1 = 4★ base | 2 = 4★ SS / 5★ base | 3 = 5★ S/A+ | 4 = 5★ SS Mítico Dourado */
+  power?: 1 | 2 | 3 | 4;
 }
 
 const ELEMENT_INDEX: Record<ElementType, number> = {
@@ -37,6 +39,7 @@ uniform float uTime;
 uniform float uGrow;
 uniform vec2 uRes;
 uniform float uElement;
+uniform float uPower;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -138,19 +141,31 @@ void main() {
     col = mix(vec3(0.05, 0.52, 0.92), vec3(0.74, 0.96, 1.0), clamp(caustic * 0.8 + rimTight * 0.55, 0.0, 1.0));
     alpha = clamp((halo * (0.52 + 0.35 * caustic) + rimTight * 0.62) * edgeFade, 0.0, 0.9);
   } else if (uElement < 5.5) {
-    // 5: ANEMO — Vórtice de vento turquesa-menta aerodinâmico
-    float angle = atan(rel.y, rel.x);
-    float swirl = sin(angle * 4.0 - uTime * 4.2 + d * 0.12) * 0.5 + 0.5;
-    float gust = fbm(vec2(angle * 2.5 - uTime * 1.6, d * 0.07));
-    float halo = smoothstep((17.0 + 13.0 * swirl * gust) * uGrow, 0.0, d) * outside;
-    col = mix(vec3(0.12, 0.74, 0.58), vec3(0.84, 1.0, 0.94), clamp(swirl * 0.6 + rimTight * 0.6, 0.0, 1.0));
-    alpha = clamp((halo * 0.68 + rimTight * 0.52) * edgeFade, 0.0, 0.88);
+    // 5: ANEMO — Correntes suaves de vento esmeralda + névoa de dente-de-leão (sem ranhura giratória!)
+    float wind = fbm(vec2(rel.x * 0.028 - uTime * 1.1, rel.y * 0.032 + uTime * 1.4));
+    float wisp = fbm(vec2(rel.x * 0.055 + uTime * 0.9, rel.y * 0.045 - uTime * 1.8));
+    float reach = (14.0 + 16.0 * wind * wisp) * uGrow * (0.72 + uPower * 0.18);
+    float halo = smoothstep(reach, 0.0, d) * outside;
+    col = mix(vec3(0.18, 0.78, 0.62), vec3(0.86, 1.0, 0.95), clamp(wisp * 0.65 + rimTight * 0.55, 0.0, 1.0));
+    alpha = clamp((halo * 0.58 + rimTight * 0.45) * edgeFade, 0.0, 0.85);
   } else {
     // 6: GEO — Energia cristalina dourada acompanhando o escudo hexagonal
     float pulse = 0.78 + 0.22 * sin(uTime * 3.4);
-    float halo = smoothstep(22.0 * uGrow, 0.0, d) * outside;
+    float halo = smoothstep(22.0 * uGrow * (0.75 + uPower * 0.16), 0.0, d) * outside;
     col = mix(vec3(0.86, 0.54, 0.08), vec3(1.0, 0.93, 0.65), clamp(rimTight * 0.8, 0.0, 1.0));
-    alpha = clamp((halo * 0.45 * pulse + rimTight * 0.65 * pulse) * edgeFade, 0.0, 0.85);
+    alpha = clamp((halo * 0.48 * pulse + rimTight * 0.65 * pulse) * edgeFade, 0.0, 0.88);
+  }
+
+  // Escala visual perceptível entre 4★ (power 1) → 4★ SS / 5★ (power 2-3) → 5★ SS Mítico Dourado (power 4)
+  float powerScale = 0.55 + uPower * 0.22;
+  if (uPower > 3.5) {
+    // Camada extra divina dourada exclusiva do 5★ SS!
+    float mythicFlame = fbm(vec2(rel.x * 0.05, rel.y * 0.04 + uTime * 2.6));
+    float mythicHalo = smoothstep(28.0 * uGrow, 0.0, d) * outside * mythicFlame;
+    col = mix(col, vec3(1.0, 0.88, 0.42), clamp(mythicHalo * 0.55 + rimTight * 0.35, 0.0, 0.65));
+    alpha = clamp(alpha * 1.25 + mythicHalo * 0.38 * edgeFade, 0.0, 0.96);
+  } else {
+    alpha = clamp(alpha * powerScale, 0.0, 0.92);
   }
 
   gl_FragColor = vec4(col * alpha, alpha * uGrow);
@@ -177,7 +192,7 @@ function compileShader(gl: WebGLRenderingContext, type: number, src: string): We
  *   Cryo com cristais hexagonais facetados, Pyro com fogo volumétrico FBM na GPU,
  *   Geo mantendo o escudo hexagonal dourado aprovado!
  */
-export function CardElementAura({ element }: CardElementAuraProps) {
+export function CardElementAura({ element, power = 2 }: CardElementAuraProps) {
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const vecCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -202,6 +217,7 @@ export function CardElementAura({ element }: CardElementAuraProps) {
     let uGrowLoc: WebGLUniformLocation | null = null;
     let uResLoc: WebGLUniformLocation | null = null;
     let uElementLoc: WebGLUniformLocation | null = null;
+    let uPowerLoc: WebGLUniformLocation | null = null;
 
     if (gl) {
       const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
@@ -228,6 +244,7 @@ export function CardElementAura({ element }: CardElementAuraProps) {
             uGrowLoc = gl.getUniformLocation(prog, 'uGrow');
             uResLoc = gl.getUniformLocation(prog, 'uRes');
             uElementLoc = gl.getUniformLocation(prog, 'uElement');
+            uPowerLoc = gl.getUniformLocation(prog, 'uPower');
           } else {
             prog = null;
           }
@@ -455,6 +472,7 @@ export function CardElementAura({ element }: CardElementAuraProps) {
         if (uGrowLoc) gl.uniform1f(uGrowLoc, grow);
         if (uResLoc) gl.uniform2f(uResLoc, w, h);
         if (uElementLoc) gl.uniform1f(uElementLoc, ELEMENT_INDEX[element]);
+        if (uPowerLoc) gl.uniform1f(uPowerLoc, power);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
 
@@ -633,7 +651,7 @@ export function CardElementAura({ element }: CardElementAuraProps) {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
     };
-  }, [element]);
+  }, [element, power]);
 
   return (
     <div

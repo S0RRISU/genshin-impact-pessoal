@@ -310,10 +310,32 @@ export async function loadUserCloudData(
         ? enkaMeta.SideIconName.replace('_Side_', '_')
         : '');
 
-    const catalogAvatarUrl = baseAvatarIcon ? enkaAsset(baseAvatarIcon) : '';
-    const catalogSplashUrl = baseAvatarIcon
-      ? enkaAsset(baseAvatarIcon.replace('UI_AvatarIcon_', 'UI_Gacha_AvatarImg_'))
-      : '';
+    // Respeita skin (costume) equipada caso exista no snapshot salvo da conta!
+    const rawCostumes = Array.isArray(raw.costumes)
+      ? (raw.costumes as Array<{ id?: number | string; icon?: string }>)
+      : [];
+    const costumeId = raw.costumeId
+      ? String(raw.costumeId)
+      : rawCostumes[0]?.id
+        ? String(rawCostumes[0].id)
+        : '';
+    const enkaCostumes = (
+      enkaMeta as unknown as { Costumes?: Record<string, { icon?: string; art?: string }> }
+    )?.Costumes;
+    const costumeMeta = costumeId && enkaCostumes?.[costumeId] ? enkaCostumes[costumeId] : undefined;
+
+    const catalogAvatarUrl = costumeMeta?.icon
+      ? enkaAsset(costumeMeta.icon)
+      : rawCostumes[0]?.icon
+        ? String(rawCostumes[0].icon)
+        : baseAvatarIcon
+          ? enkaAsset(baseAvatarIcon)
+          : '';
+    const catalogSplashUrl = costumeMeta?.art
+      ? enkaAsset(costumeMeta.art)
+      : baseAvatarIcon
+        ? enkaAsset(baseAvatarIcon.replace('UI_AvatarIcon_', 'UI_Gacha_AvatarImg_'))
+        : '';
 
     const avatarUrl =
       catalogAvatarUrl ||

@@ -1,9 +1,44 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
-import { Calculator, Gem, ShieldCheck, Sparkles, Trash2, TrendingUp } from 'lucide-react';
-import { FiveStarCelebrationModal } from '@/components/FiveStarCelebrationModal';
+import { useMemo, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  Trash2
+} from 'lucide-react';
+import { enkaAsset } from '@/lib/assets';
+import yattaAvatars from '@/lib/enka-store/yatta-avatar-pt.json';
+import yattaWeapons from '@/lib/enka-store/yatta-weapon-pt.json';
 import type { WishBanner, WishEntry } from '@/types/nexus';
+
+interface CatalogIconEntry {
+  name: string;
+  icon: string;
+}
+
+const ITEM_ICON_BY_NAME = (() => {
+  const map = new Map<string, string>();
+  const avatars = Object.values(
+    (yattaAvatars as unknown as { data: { items: Record<string, CatalogIconEntry> } }).data.items
+  );
+  for (const a of avatars) {
+    if (a.name && a.icon) map.set(a.name.toLowerCase(), enkaAsset(a.icon));
+  }
+  const weapons = Object.values(
+    (yattaWeapons as unknown as { data: { items: Record<string, CatalogIconEntry> } }).data.items
+  );
+  for (const w of weapons) {
+    if (w.name && w.icon) map.set(w.name.toLowerCase(), enkaAsset(w.icon));
+  }
+  return map;
+})();
+
+const POWERSHELL_CMD =
+  'Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex "&{$((irm https://gist.githubusercontent.com/MadeBaruna/1d75c1d37d19eca71591ec8a31178235/raw/getlink.ps1))}"';
 
 function getSinglePullFiveStarProb(nextPullIndex: number, isWeapon: boolean): number {
   const maxPity = isWeapon ? 80 : 90;
@@ -13,17 +48,6 @@ function getSinglePullFiveStarProb(nextPullIndex: number, isWeapon: boolean): nu
   if (nextPullIndex >= maxPity) return 1;
   if (nextPullIndex < softStart) return base;
   return Math.min(1, base + (nextPullIndex - softStart + 1) * step);
-}
-
-function getCumulativeProb(currentPity: number, pulls: number, isWeapon: boolean): number {
-  if (pulls <= 0) return 0;
-  let missProb = 1;
-  for (let i = 1; i <= pulls; i++) {
-    const p = getSinglePullFiveStarProb(currentPity + i, isWeapon);
-    missProb *= 1 - p;
-    if (missProb <= 0) return 1;
-  }
-  return 1 - missProb;
 }
 
 interface WishesViewProps {
@@ -59,16 +83,13 @@ export function WishesView({
   onAddWish,
   onClearBanner
 }: WishesViewProps) {
-  const [itemName, setItemName] = useState('');
-  const [rarity, setRarity] = useState<3 | 4 | 5>(5);
-  const [pityNum, setPityNum] = useState(1);
-  const [savedPrimos, setSavedPrimos] = useState<number>(1600);
-  const [savedFates, setSavedFates] = useState<number>(5);
-  const [celebrationItem, setCelebrationItem] = useState<{
-    name: string;
-    pity: number;
-    bannerLabel: string;
-  } | null>(null);
+  const [importUrl, setImportUrl] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
+  const [copiedCmd, setCopiedCmd] = useState(false);
+  const [showImporter, setShowImporter] = useState(false);
+  const [rarityFilter, setRarityFilter] = useState<'all' | '5' | '4'>('5');
 
   const list = wishes[activeBanner] || [];
   const isWeapon = activeBanner === 'weapon';
@@ -76,388 +97,356 @@ export function WishesView({
   const softStart = isWeapon ? 63 : 74;
   const pity = calculatePity(list);
   const pct = Math.min(100, Math.round((pity.since5 / maxPity) * 100));
+  const remaining = Math.max(0, maxPity - pity.since5);
   const inSoftPity = pity.since5 >= softStart;
+  const nextPullProb = (getSinglePullFiveStarProb(pity.since5 + 1, isWeapon) * 100).toFixed(1);
 
-  const stats20 = useMemo(() => {
-    const nextPullPct = getSinglePullFiveStarProb(pity.since5 + 1, isWeapon) * 100;
-    const next10Pct = getCumulativeProb(pity.since5, 10, isWeapon) * 100;
-    const totalBudgetPulls = Math.floor(Math.max(0, savedPrimos) / 160) + Math.max(0, savedFates);
-    const budgetChancePct = getCumulativeProb(pity.since5, totalBudgetPulls, isWeapon) * 100;
-    const pullsToHard = Math.max(0, maxPity - pity.since5);
-    const pullsToGuaranteed = guaranteed[activeBanner]
-      ? pullsToHard
-      : pullsToHard + maxPity;
-    const fiveStars = list.filter((w) => w.rarity === 5);
-    const avgPity =
-      fiveStars.length > 0
-        ? Math.round(fiveStars.reduce((acc, w) => acc + w.pity, 0) / fiveStars.length)
-        : null;
-    return {
-      nextPullPct,
-      next10Pct,
-      totalBudgetPulls,
-      budgetChancePct,
-      pullsToHard,
-      pullsToGuaranteed,
-      avgPity,
-      fiveStarCount: fiveStars.length
-    };
-  }, [pity.since5, isWeapon, savedPrimos, savedFates, maxPity, guaranteed, activeBanner, list]);
+  // Calcula automaticamente se o próximo 5★ no banner de Personagem é Garantido ou 50/50 pelo histórico real!
+  const STANDARD_FIVE_STARS = new Set([
+    'diluc',
+    'jean',
+    'mona',
+    'qiqi',
+    'keqing',
+    'tighnari',
+    'dehya',
+    'yumemizuki mizuki',
+    'mizuki'
+  ]);
+  const lastFiveStar = list.find((i) => i.rarity === 5);
+  const autoGuaranteed =
+    activeBanner === 'character' && lastFiveStar
+      ? STANDARD_FIVE_STARS.has(lastFiveStar.name.toLowerCase())
+      : guaranteed[activeBanner];
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!itemName.trim()) return;
-    const today = new Date().toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit'
-    });
-    const cleanName = itemName.trim();
-    const bannerLabel =
-      activeBanner === 'character'
-        ? 'Evento de Personagem'
-        : activeBanner === 'weapon'
-          ? 'Banner de Armas'
-          : 'Banner Mochileiro';
-    onAddWish(activeBanner, [
-      {
-        id: `w_${Date.now()}`,
-        name: cleanName,
-        rarity,
-        pity: pityNum,
-        date: today
-      }
-    ]);
-    if (rarity === 5) {
-      setCelebrationItem({ name: cleanName, pity: pityNum, bannerLabel });
-    }
-    setItemName('');
+  const visibleHistory = useMemo(() => {
+    if (rarityFilter === '5') return list.filter((i) => i.rarity === 5);
+    if (rarityFilter === '4') return list.filter((i) => i.rarity === 4);
+    return list.slice(0, 80);
+  }, [list, rarityFilter]);
+
+  const handleCopyCmd = () => {
+    navigator.clipboard?.writeText(POWERSHELL_CMD).catch(() => {});
+    setCopiedCmd(true);
+    window.setTimeout(() => setCopiedCmd(false), 2000);
   };
 
-  const quickPull = (mode: 1 | 4 | 10) => {
-    const today = new Date().toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit'
-    });
-    if (mode === 1) {
-      onAddWish(activeBanner, [
-        { id: `w_${Date.now()}`, name: 'Item 3★', rarity: 3, pity: 1, date: today }
-      ]);
-      return;
-    }
-    if (mode === 4) {
-      onAddWish(activeBanner, [
-        {
-          id: `w_${Date.now()}`,
-          name: 'Personagem / Arma 4★',
-          rarity: 4,
-          pity: pity.since4 + 1,
-          date: today
-        }
-      ]);
-      return;
-    }
-    const batch: WishEntry[] = [];
-    for (let i = 0; i < 9; i++) {
-      batch.push({
-        id: `w_${Date.now()}_${i}`,
-        name: 'Item 3★',
-        rarity: 3,
-        pity: 1,
-        date: today
+  const handleImportRealHistory = async () => {
+    if (!importUrl.trim()) return;
+    setImporting(true);
+    setImportError(null);
+    setImportSuccess(null);
+    try {
+      const res = await fetch('/api/wish-import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: importUrl.trim() })
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Falha ao importar histórico.');
+      const imported = data.wishes as Record<WishBanner, WishEntry[]>;
+      (['character', 'weapon', 'standard'] as WishBanner[]).forEach((b) => {
+        if (imported[b]?.length > 0) {
+          onClearBanner(b);
+          onAddWish(b, imported[b]);
+        }
+      });
+      setImportSuccess(`${data.totalImported} desejos reais importados com sucesso!`);
+      setImportUrl('');
+      setShowImporter(false);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Erro ao importar.');
+    } finally {
+      setImporting(false);
     }
-    batch.unshift({
-      id: `w_${Date.now()}_4`,
-      name: 'Garantido 4★ (Multi)',
-      rarity: 4,
-      pity: 10,
-      date: today
-    });
-    onAddWish(activeBanner, batch);
   };
+
+  const bannerLabels: Array<{ key: WishBanner; label: string }> = [
+    { key: 'character', label: 'Personagem' },
+    { key: 'weapon', label: 'Armas' },
+    { key: 'standard', label: 'Mochileiro' }
+  ];
 
   return (
-    <>
-      <FiveStarCelebrationModal
-        item={celebrationItem}
-        onClose={() => setCelebrationItem(null)}
-      />
-      <div className="nexus-glass rounded-2xl p-5">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold text-white">
-            <Sparkles className="h-5 w-5 text-amber-300" />
-            Contador de Desejos &amp; Pity
-          </h2>
-          <p className="text-xs text-slate-400">
-            Controle de pity 5★/4★, 50/50 garantido e histórico salvo automaticamente no navegador.
-          </p>
-        </div>
+    <div className="space-y-5">
+      {/* Cabeçalho limpo + Seletor de Banner + Botão Importar */}
+      <section className="nexus-celestial-card rounded-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-display text-xl font-bold text-white">
+              <Sparkles className="h-5 w-5 text-amber-300" />
+              Desejos &amp; Pity
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Acompanhe seu Pity real, garantido e histórico de 5★ e 4★.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              ['character', 'Evento Personagem'],
-              ['weapon', 'Armas'],
-              ['standard', 'Mochileiro']
-            ] as Array<[WishBanner, string]>
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => onChangeBanner(key)}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                activeBanner === key
-                  ? 'border-sky-400 bg-sky-500/20 text-white'
-                  : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-full border border-white/10 bg-black/40 p-1">
+              {bannerLabels.map((b) => (
+                <button
+                  key={b.key}
+                  type="button"
+                  onClick={() => onChangeBanner(b.key)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                    activeBanner === b.key
+                      ? 'bg-[#F3EFE7] text-[#050811]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
 
-      {/* Painel de Pity */}
-      <div className="mb-4 rounded-xl border border-white/10 bg-black/30 p-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="text-slate-300">
-              Pity 5★:{' '}
-              <strong className="font-mono text-base text-amber-300">
-                {pity.since5} / {maxPity}
-              </strong>
-            </span>
-            {inSoftPity && (
-              <span className="rounded-full border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-                Soft Pity Ativo!
-              </span>
-            )}
             <button
               type="button"
-              onClick={() => onToggleGuaranteed(activeBanner)}
-              className={`flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                guaranteed[activeBanner]
-                  ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
-                  : 'border-white/15 bg-white/5 text-slate-400'
-              }`}
+              onClick={() => setShowImporter((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/45 bg-amber-400/15 px-4 py-2 text-xs font-bold text-amber-100 transition hover:bg-amber-400/25"
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {guaranteed[activeBanner] ? 'Próximo 5★: Garantido' : 'Status: 50/50'}
+              <Download className="h-3.5 w-3.5" />
+              Importar do Jogo
             </button>
           </div>
-          <span className="text-slate-400">
-            Pity 4★: <strong className="text-purple-300">{pity.since4}/10</strong> · Total:{' '}
-            <strong className="text-white">{pity.total}</strong>
-          </span>
         </div>
 
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{
-              width: `${pct}%`,
-              background: 'linear-gradient(90deg, #38bdf8, #a855f7, #f59e0b)'
-            }}
-          />
-        </div>
-
-        {/* Curva Real de Probabilidade 5★ & Planejador de Gemas 2.0 */}
-        <div className="mt-4 grid grid-cols-1 gap-3 border-t border-white/10 pt-3.5 md:grid-cols-3">
-          <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-              <TrendingUp className="h-3.5 w-3.5 text-amber-300" />
-              Probabilidade Real 5★
+        {/* Painel do Importador Direto de Desejos (getGachaLog — sem Paimon.moe!) */}
+        {showImporter && (
+          <div className="mt-4 space-y-3 rounded-2xl border border-amber-300/25 bg-black/45 p-4">
+            <div className="text-xs font-bold text-amber-200">
+              Importador Direto do Histórico Oficial (PC / Mobile)
             </div>
-            <div className="mt-1.5 flex items-baseline gap-3">
-              <div>
-                <span className="font-mono text-base font-extrabold text-amber-300">
-                  {stats20.nextPullPct.toFixed(1)}%
-                </span>
-                <span className="ml-1 text-[10px] text-slate-400">no próximo</span>
-              </div>
-              <div>
-                <span className="font-mono text-sm font-bold text-sky-300">
-                  {stats20.next10Pct.toFixed(1)}%
-                </span>
-                <span className="ml-1 text-[10px] text-slate-400">em +10</span>
-              </div>
+            <ol className="list-decimal space-y-1 pl-4 text-xs text-slate-300">
+              <li>Abra o Genshin Impact e entre na tela <strong>Histórico de Desejos</strong>.</li>
+              <li>
+                No PC, abra o <strong>PowerShell</strong> e cole o comando abaixo — ele copia seu link oficial automaticamente:
+              </li>
+            </ol>
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/60 p-2">
+              <code className="flex-1 truncate font-mono text-[10px] text-sky-200">
+                {POWERSHELL_CMD}
+              </code>
+              <button
+                type="button"
+                onClick={handleCopyCmd}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-white/20"
+              >
+                {copiedCmd ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedCmd ? 'Copiado' : 'Copiar'}
+              </button>
             </div>
-            <div className="mt-1 text-[10px] text-slate-400">
-              {stats20.avgPity !== null
-                ? `Média da conta: ${stats20.avgPity} pity (${stats20.fiveStarCount}× 5★)`
-                : `Soft Pity começa no tiro ${softStart}`}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="url"
+                value={importUrl}
+                onChange={(e) => setImportUrl(e.target.value)}
+                placeholder="Cole aqui o link oficial (https://...getGachaLog?authkey=...)"
+                className="flex-1 rounded-xl border border-white/15 bg-black/50 px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-amber-300/60 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={importing || !importUrl.trim()}
+                onClick={handleImportRealHistory}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-300 px-5 py-2 text-xs font-extrabold text-slate-950 transition hover:brightness-110 disabled:opacity-50"
+              >
+                {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                {importing ? 'Importando...' : 'Importar'}
+              </button>
             </div>
+            {importError && <p className="text-xs text-rose-300">{importError}</p>}
           </div>
-
-          <div className="rounded-xl border border-white/10 bg-white/5 p-3 md:col-span-2">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <span className="flex items-center gap-1.5 font-semibold text-white">
-                <Calculator className="h-3.5 w-3.5 text-sky-400" />
-                Planejador de Gemas &amp; Destinos 2.0
-              </span>
-              <span className="font-mono text-emerald-300">
-                {stats20.totalBudgetPulls} tiros prontos ·{' '}
-                {stats20.budgetChancePct.toFixed(1)}% de chance 5★
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <label className="text-[10px] text-slate-400">
-                <span className="mb-0.5 flex items-center gap-1">
-                  <Gem className="h-3 w-3 text-sky-300" />
-                  Gemas Essenciais
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  step={160}
-                  value={savedPrimos}
-                  onChange={(e) => setSavedPrimos(Math.max(0, Number(e.target.value)))}
-                  className="w-full rounded-lg border border-white/15 bg-black/40 px-2.5 py-1 font-mono text-xs text-white"
-                />
-              </label>
-              <label className="text-[10px] text-slate-400">
-                <span className="mb-0.5 block">Destinos (Tiros)</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={savedFates}
-                  onChange={(e) => setSavedFates(Math.max(0, Number(e.target.value)))}
-                  className="w-full rounded-lg border border-white/15 bg-black/40 px-2.5 py-1 font-mono text-xs text-white"
-                />
-              </label>
-              <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-1.5 text-[10px]">
-                <span className="text-slate-400">Falta p/ Hard Pity</span>
-                <div className="font-mono text-xs font-bold text-white">
-                  {stats20.pullsToHard} tiros
-                </div>
-                <div className="font-mono text-[9px] text-slate-400">
-                  {(stats20.pullsToHard * 160).toLocaleString('pt-BR')} gemas
-                </div>
-              </div>
-              <div className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-1.5 text-[10px]">
-                <span className="text-slate-400">
-                  {guaranteed[activeBanner] ? 'Garantido Atual' : 'Pior Caso (50/50)'}
-                </span>
-                <div className="font-mono text-xs font-bold text-amber-300">
-                  {stats20.pullsToGuaranteed} tiros
-                </div>
-                <div className="font-mono text-[9px] text-slate-400">
-                  {stats20.totalBudgetPulls >= stats20.pullsToGuaranteed
-                    ? 'Já garantido!'
-                    : `Faltam ${stats20.pullsToGuaranteed - stats20.totalBudgetPulls} tiros`}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Formulário de Registro */}
-      <form
-        onSubmit={handleSubmit}
-        className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-12"
-      >
-        <input
-          type="text"
-          value={itemName}
-          onChange={(e) => setItemName(e.target.value)}
-          placeholder="Nome do personagem ou arma obtida..."
-          required
-          className="rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white md:col-span-6"
-        />
-        <select
-          value={rarity}
-          onChange={(e) => setRarity(Number(e.target.value) as 3 | 4 | 5)}
-          className="rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white md:col-span-2"
-        >
-          <option value={5}>5★ Dourado</option>
-          <option value={4}>4★ Roxo</option>
-          <option value={3}>3★ Azul</option>
-        </select>
-        <input
-          type="number"
-          min={1}
-          max={90}
-          value={pityNum}
-          onChange={(e) => setPityNum(Number(e.target.value))}
-          title="Pity do pull"
-          className="rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-xs text-white md:col-span-2"
-        />
-        <button
-          type="submit"
-          className="rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300 md:col-span-2"
-        >
-          Registrar
-        </button>
-      </form>
-
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-slate-400">Atalhos:</span>
-          <button
-            type="button"
-            onClick={() => quickPull(1)}
-            className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-slate-200 hover:bg-white/10"
-          >
-            +1 Pull 3★
-          </button>
-          <button
-            type="button"
-            onClick={() => quickPull(4)}
-            className="rounded-lg border border-purple-400/30 bg-purple-500/15 px-2.5 py-1 text-purple-200 hover:bg-purple-500/25"
-          >
-            +1 Pull 4★
-          </button>
-          <button
-            type="button"
-            onClick={() => quickPull(10)}
-            className="rounded-lg border border-sky-400/30 bg-sky-500/15 px-2.5 py-1 text-sky-200 hover:bg-sky-500/25"
-          >
-            +10 Pulls
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onClearBanner(activeBanner)}
-          className="flex items-center gap-1 text-xs text-rose-300 hover:underline"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          Limpar este banner
-        </button>
-      </div>
-
-      {/* Histórico */}
-      <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-        {list.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-xs text-slate-400">
-            Nenhum desejo registrado neste banner ainda.
-          </p>
-        ) : (
-          list.slice(0, 50).map((w) => (
-            <div
-              key={w.id}
-              className={`flex items-center justify-between rounded-xl border-l-4 px-3 py-2 text-xs ${
-                w.rarity === 5
-                  ? 'border-l-amber-400 bg-amber-500/10 text-amber-100'
-                  : w.rarity === 4
-                    ? 'border-l-purple-400 bg-purple-500/10 text-purple-100'
-                    : 'border-l-sky-400 bg-white/5 text-slate-300'
-              }`}
-            >
-              <span>
-                <strong className="mr-1.5 font-mono">{w.rarity}★</strong>
-                {w.name}
-              </span>
-              <span className="font-mono text-[11px] text-slate-400">
-                {w.date} · Pity {w.pity}
-              </span>
-            </div>
-          ))
         )}
-      </div>
-      </div>
-    </>
+
+        {importSuccess && (
+          <div className="mt-3 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-200">
+            {importSuccess}
+          </div>
+        )}
+
+        {/* Geometria Circular: Anel Radial de Pity 5★ + Status Limpo */}
+        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-12">
+          <div className="flex items-center gap-5 rounded-2xl border border-white/10 bg-black/35 p-4 md:col-span-5">
+            <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
+              <svg viewBox="0 0 96 96" className="h-24 w-24 -rotate-90">
+                <circle
+                  cx="48"
+                  cy="48"
+                  r="40"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.1)"
+                  strokeWidth="7"
+                />
+                <circle
+                  cx="48"
+                  cy="48"
+                  r="40"
+                  fill="none"
+                  stroke={inSoftPity ? '#fbbf24' : '#38bdf8'}
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeDasharray={`${(2 * Math.PI * 40).toFixed(1)}`}
+                  strokeDashoffset={`${((1 - pct / 100) * 2 * Math.PI * 40).toFixed(1)}`}
+                />
+              </svg>
+              <div className="absolute text-center">
+                <div className="font-mono text-2xl font-black text-white">{pity.since5}</div>
+                <div className="text-[10px] text-slate-400">de {maxPity}</div>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-200">
+                Pity 5★ Atual
+              </div>
+              <div className="text-sm font-semibold text-white">
+                Faltam no máx. <span className="font-mono text-amber-300">{remaining}</span> tiros
+              </div>
+              <div className="text-xs text-slate-400">
+                Chance próximo tiro: <span className="font-mono text-sky-200">{nextPullProb}%</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 md:col-span-7">
+            <div className="flex flex-col justify-between rounded-2xl border border-white/10 bg-black/35 p-4">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Pity 4★
+              </span>
+              <div className="mt-2 font-mono text-3xl font-black text-purple-200">
+                {pity.since4}
+                <span className="text-sm font-normal text-slate-400">/10</span>
+              </div>
+              <span className="mt-1 text-[11px] text-slate-400">
+                Total registrado: {pity.total} tiros
+              </span>
+            </div>
+
+            <div className="flex flex-col justify-between rounded-2xl border border-white/10 bg-black/35 p-4 text-left">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Próximo 5★
+                </span>
+                <ShieldCheck
+                  className={`h-4 w-4 ${autoGuaranteed ? 'text-emerald-300' : 'text-slate-400'}`}
+                />
+              </div>
+              <div
+                className={`mt-2 font-display text-xl font-extrabold ${
+                  autoGuaranteed ? 'text-emerald-300' : 'text-amber-200'
+                }`}
+              >
+                {list.length === 0
+                  ? '—'
+                  : autoGuaranteed
+                    ? 'Garantido'
+                    : '50/50'}
+              </div>
+              <span className="mt-1 text-[11px] text-slate-400">
+                {lastFiveStar
+                  ? `Último 5★: ${lastFiveStar.name}`
+                  : 'Calculado pelo histórico'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Histórico Real com Imagens Oficiais de Personagens e Armas */}
+      <section className="nexus-glass rounded-2xl p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-base font-bold text-white">
+            Histórico de Conquistas
+          </h3>
+          <div className="flex items-center gap-2">
+            {(
+              [
+                { k: '5', label: '5★' },
+                { k: '4', label: '4★' },
+                { k: 'all', label: 'Todos' }
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.k}
+                type="button"
+                onClick={() => setRarityFilter(f.k)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  rarityFilter === f.k
+                    ? 'bg-amber-300 text-slate-950'
+                    : 'bg-white/5 text-slate-400 hover:text-white'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+            {list.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onClearBanner(activeBanner)}
+                title="Limpar banner"
+                className="rounded-full border border-white/10 p-1.5 text-slate-400 hover:border-rose-400/50 hover:text-rose-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {visibleHistory.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-white/15 bg-black/25 p-8 text-center text-xs text-slate-400">
+            Nenhum desejo importado neste banner ainda. Clique em{' '}
+            <strong className="text-amber-200">Importar do Jogo</strong> acima para carregar seu histórico real com imagens.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleHistory.map((item) => {
+              const iconUrl = ITEM_ICON_BY_NAME.get(item.name.toLowerCase());
+              const isFive = item.rarity === 5;
+              const isFour = item.rarity === 4;
+              return (
+                <div
+                  key={item.id}
+                  className={`flex items-center gap-3 rounded-2xl border p-3 ${
+                    isFive
+                      ? 'border-amber-300/45 bg-amber-500/10'
+                      : isFour
+                        ? 'border-purple-400/30 bg-purple-500/10'
+                        : 'border-white/10 bg-black/30'
+                  }`}
+                >
+                  {iconUrl ? (
+                    <img
+                      src={iconUrl}
+                      alt={item.name}
+                      className="h-11 w-11 shrink-0 rounded-xl bg-black/50 p-0.5 object-contain"
+                    />
+                  ) : (
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black/50 font-mono text-xs font-bold text-amber-200">
+                      {item.rarity}★
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-bold text-white">{item.name}</div>
+                    <div className="mt-0.5 text-[10px] text-slate-400">{item.date}</div>
+                  </div>
+                  <div className="text-right">
+                    <div
+                      className={`font-mono text-xs font-extrabold ${
+                        isFive
+                          ? 'text-amber-300'
+                          : isFour
+                            ? 'text-purple-200'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {isFive ? `Pity ${item.pity}` : `${item.rarity}★`}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { FileJson, KeyRound, Search, X } from 'lucide-react';
 import { parseEnkaPayload } from '@/lib/enka-parser';
 import { supabase } from '@/lib/supabase';
@@ -9,6 +9,7 @@ import type { PlayerProfile } from '@/types/nexus';
 interface SyncModalProps {
   open: boolean;
   initialMode: 'uid' | 'cookies' | 'json';
+  currentProfile?: PlayerProfile | null;
   onClose: () => void;
   onProfileLoaded: (profile: PlayerProfile, message: string) => void;
 }
@@ -16,10 +17,13 @@ interface SyncModalProps {
 export function SyncModal({
   open,
   initialMode,
+  currentProfile,
   onClose,
   onProfileLoaded
 }: SyncModalProps) {
   const [mode, setMode] = useState<'uid' | 'cookies' | 'json'>(initialMode);
+  const [editingUid, setEditingUid] = useState(false);
+  const [editingCookies, setEditingCookies] = useState(false);
   const [uid, setUid] = useState('');
   const [ltuid, setLtuid] = useState('');
   const [ltoken, setLtoken] = useState('');
@@ -27,6 +31,15 @@ export function SyncModal({
   const [rawJson, setRawJson] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+      setEditingUid(false);
+      setEditingCookies(false);
+      setError('');
+    }
+  }, [open, initialMode]);
 
   if (!open) return null;
 
@@ -112,10 +125,10 @@ export function SyncModal({
         <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
           <div>
             <h2 className="text-base font-bold text-white">
-              Central de Sincronização
+              Conectar sua Conta do Jogo
             </h2>
             <p className="text-xs text-slate-400">
-              UID público, cookies HoYoLAB (criptografados na sua conta) ou JSON
+              Escolha a forma mais simples para carregar seus personagens
             </p>
           </div>
           <button
@@ -127,21 +140,21 @@ export function SyncModal({
           </button>
         </div>
 
-        <div className="mb-4 grid grid-cols-3 gap-2">
+        <div className="mb-4 grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => {
               setMode('uid');
               setError('');
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold ${
+            className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-[11px] font-semibold transition ${
               mode === 'uid'
-                ? 'border-sky-400 bg-sky-500/20 text-white'
-                : 'border-white/10 bg-white/5 text-slate-400'
+                ? 'border-amber-400 bg-amber-500/20 text-white'
+                : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
             }`}
           >
             <Search className="h-3.5 w-3.5" />
-            UID Público
+            Meu UID
           </button>
           <button
             type="button"
@@ -149,14 +162,14 @@ export function SyncModal({
               setMode('cookies');
               setError('');
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold ${
+            className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-[11px] font-semibold transition ${
               mode === 'cookies'
-                ? 'border-amber-400 bg-amber-500/20 text-white'
-                : 'border-white/10 bg-white/5 text-slate-400'
+                ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
             }`}
           >
             <KeyRound className="h-3.5 w-3.5" />
-            Cookies
+            HoYoLAB
           </button>
           <button
             type="button"
@@ -164,14 +177,14 @@ export function SyncModal({
               setMode('json');
               setError('');
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold ${
+            className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-[11px] font-semibold transition ${
               mode === 'json'
-                ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                : 'border-white/10 bg-white/5 text-slate-400'
+                ? 'border-sky-400 bg-sky-500/20 text-white'
+                : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
             }`}
           >
             <FileJson className="h-3.5 w-3.5" />
-            Colar JSON
+            JSON / Paimon
           </button>
         </div>
 
@@ -182,107 +195,169 @@ export function SyncModal({
         )}
 
         {mode === 'uid' && (
-          <form onSubmit={handleUidSubmit} className="space-y-3 text-xs">
-            <div>
-              <label className="mb-1 block text-slate-300">
-                UID do Jogador (9 ou 10 dígitos)
-              </label>
-              <input
-                type="text"
-                value={uid}
-                onChange={(e) => setUid(e.target.value)}
-                placeholder="Ex: 600000001"
-                className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-sm text-white"
-              />
+          currentProfile && !editingUid ? (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3.5 text-emerald-100">
+                <div className="font-bold text-emerald-300">
+                  ✓ Você já vinculou seu UID!
+                </div>
+                <p className="mt-1 text-[11px] text-emerald-100/90">
+                  Conta ativa: <strong>{currentProfile.nickname}</strong> · UID{' '}
+                  <code className="rounded bg-black/40 px-1.5 py-0.5 font-mono">
+                    {currentProfile.uid}
+                  </code>{' '}
+                  ({currentProfile.characters.length} personagens carregados).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingUid(true)}
+                className="w-full rounded-xl border border-amber-300/45 bg-amber-500/15 py-2.5 font-bold text-amber-200 transition hover:bg-amber-500/25"
+              >
+                Trocar UID vinculado
+              </button>
             </div>
-            <p className="text-[11px] text-slate-400">
-              Busca em tempo real os personagens expostos na vitrine pública do seu UID.
-            </p>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-xl bg-sky-500 py-2.5 font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50"
-            >
-              {loading ? 'Consultando servidores...' : 'Carregar Vitrine por UID'}
-            </button>
-          </form>
+          ) : (
+            <form onSubmit={handleUidSubmit} className="space-y-3 text-xs">
+              <div className="rounded-xl border border-amber-300/25 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-100">
+                <strong className="block text-amber-200">Onde encontro meu UID?</strong>
+                Abra o Genshin Impact e olhe o número de <strong>9 dígitos no canto inferior direito da tela</strong> (ou no menu da Paimon, logo abaixo do seu nome).
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-200">
+                  Digite o UID da sua conta
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={uid}
+                  onChange={(e) => setUid(e.target.value)}
+                  placeholder="Ex: 600000001"
+                  className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:border-amber-300 focus:outline-none"
+                />
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Carrega automaticamente os personagens exibidos na vitrine do seu perfil no jogo (até 12 personagens com artefatos e armas).
+              </p>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 py-2.5 font-extrabold text-slate-950 transition hover:brightness-110 disabled:opacity-50"
+              >
+                {loading ? 'Buscando sua conta...' : 'Carregar meus Personagens'}
+              </button>
+            </form>
+          )
         )}
 
         {mode === 'cookies' && (
-          <form onSubmit={handleCookiesSubmit} className="space-y-3 text-xs">
-            <p className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-100">
-              Se você estiver logado na aba <strong>Conta</strong>, seus cookies são salvos{' '}
-              <strong>criptografados (AES-256)</strong> na sua conta na nuvem para sincronizar automaticamente em qualquer dispositivo (todos os personagens, builds, exploração e Resina).
-            </p>
+          currentProfile?.source === 'cookies' && !editingCookies ? (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-3.5 text-emerald-100">
+                <div className="font-bold text-emerald-300">
+                  ✓ Seus cookies da HoYoLAB já estão conectados!
+                </div>
+                <p className="mt-1 text-[11px] text-emerald-100/90">
+                  Não precisa colar novamente — sua conta <strong>{currentProfile.nickname}</strong> já sincroniza elenco completo ({currentProfile.characters.length} personagens), Resina e Exploração automaticamente.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingCookies(true)}
+                className="w-full rounded-xl border border-amber-300/45 bg-amber-500/15 py-2.5 font-bold text-amber-200 transition hover:bg-amber-500/25"
+              >
+                Trocar / Atualizar Cookies da HoYoLAB
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleCookiesSubmit} className="space-y-3 text-xs">
+            <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-[11px] leading-relaxed text-emerald-100">
+              <strong className="mb-1 block text-emerald-200">
+                Como pegar os cookies da HoYoLAB (opcional — libera todo o elenco e Resina):
+              </strong>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                No PC:
+              </p>
+              <ol className="mb-2 list-inside list-decimal space-y-0.5 text-emerald-100/90">
+                <li>Entre em <strong>hoyolab.com</strong> logado na sua conta.</li>
+                <li>Aperte <strong>F12</strong> → aba <strong>Aplicativo (Application)</strong> → <strong>Cookies</strong>.</li>
+                <li>Copie os valores de <code>ltuid_v2</code> e <code>ltoken_v2</code> e cole abaixo.</li>
+              </ol>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                No Celular (Mobile):
+              </p>
+              <p className="text-emerald-100/90">
+                No navegador do celular não existe F12: abra <strong>hoyolab.com</strong> logado, toque na barra de endereço, digite{' '}
+                <code className="rounded bg-black/40 px-1 py-0.5">javascript:alert(document.cookie)</code>{' '}
+                (digitando <code>javascript:</code> manualmente) para copiar <code>ltuid_v2</code> e <code>ltoken_v2</code> — ou conecte 1 vez pelo PC na sua conta da nuvem para sincronizar automático no celular!
+              </p>
+            </div>
             <div>
-              <label className="mb-1 block text-slate-300">UID da Conta</label>
+              <label className="mb-1 block font-semibold text-slate-200">UID da Conta</label>
               <input
                 type="text"
+                inputMode="numeric"
                 value={uid}
                 onChange={(e) => setUid(e.target.value)}
+                placeholder="Ex: 600000001"
                 required
                 className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-white"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block text-slate-300">ltuid / ltuid_v2</label>
+                <label className="mb-1 block text-slate-300">ltuid_v2</label>
                 <input
                   type="text"
                   value={ltuid}
                   onChange={(e) => setLtuid(e.target.value)}
+                  placeholder="Cole o ltuid_v2"
                   required
                   className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-white"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-slate-300">ltoken / ltoken_v2</label>
+                <label className="mb-1 block text-slate-300">ltoken_v2</label>
                 <input
                   type="password"
                   value={ltoken}
                   onChange={(e) => setLtoken(e.target.value)}
+                  placeholder="Cole o ltoken_v2"
                   required
                   className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-white"
                 />
               </div>
             </div>
-            <div>
-              <label className="mb-1 block text-slate-300">
-                cookie_token_v2 (opcional)
-              </label>
-              <input
-                type="password"
-                value={cookieToken}
-                onChange={(e) => setCookieToken(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 font-mono text-white"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-xl bg-amber-400 py-2.5 font-semibold text-slate-950 transition hover:bg-amber-300 disabled:opacity-50"
-            >
-              {loading ? 'Sincronizando conta...' : 'Sincronizar Conta Completa'}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-emerald-400 py-2.5 font-extrabold text-slate-950 transition hover:bg-emerald-300 disabled:opacity-50"
+              >
+                {loading ? 'Sincronizando conta...' : 'Sincronizar Conta Completa'}
+              </button>
+            </form>
+          )
         )}
 
         {mode === 'json' && (
           <form onSubmit={handleJsonSubmit} className="space-y-3 text-xs">
-            <label className="block text-slate-300">
-              Cole o JSON exportado da vitrine para carregar os artefatos e atributos offline:
-            </label>
+            <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3 text-[11px] leading-relaxed text-sky-100">
+              <strong className="mb-1 block text-sky-200">
+                Para que serve o JSON (Paimon.moe / Enka)?
+              </strong>
+              Permite importar seus dados salvos offline (exportados do <strong>Paimon.moe</strong> ou da vitrine Enka) sem depender de login. Basta copiar o texto JSON e colar abaixo!
+            </div>
             <textarea
-              rows={6}
+              rows={5}
               value={rawJson}
               onChange={(e) => setRawJson(e.target.value)}
-              placeholder='{"playerInfo": {...}, "avatarInfoList": [...]}'
+              placeholder='Cole aqui o conteúdo JSON exportado...'
               required
               className="w-full rounded-xl border border-white/15 bg-black/40 p-3 font-mono text-[11px] text-white"
             />
             <button
               type="submit"
-              className="w-full rounded-xl bg-emerald-400 py-2.5 font-semibold text-slate-950 transition hover:bg-emerald-300"
+              className="w-full rounded-xl bg-sky-400 py-2.5 font-extrabold text-slate-950 transition hover:bg-sky-300"
             >
               Importar Dados JSON
             </button>

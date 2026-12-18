@@ -20,7 +20,9 @@ import {
   Target,
   Trophy
 } from 'lucide-react';
+import { AnimatedRing } from '@/components/AnimatedRing';
 import { ElementIcon } from '@/components/ElementIcon';
+import { EventCalendarModal, type CalendarEventItem } from '@/components/EventCalendarModal';
 import {
   ELEMENT_THEME,
   getOfficialNationInsignia,
@@ -52,6 +54,8 @@ interface OverviewViewProps {
   resin: number | null;
   sections: HomeSectionsConfig;
   onOpenCharacterDetail: (charId: string) => void;
+  onOpenLibraryCharacter: (charName: string) => void;
+  onOpenLibraryWeapon: (weaponName: string) => void;
   onNavigateTab: (tab: MainTab) => void;
   onOpenSyncModal: (mode?: 'uid' | 'cookies' | 'json') => void;
 }
@@ -89,17 +93,80 @@ export function OverviewView({
   resin,
   sections,
   onOpenCharacterDetail,
+  onOpenLibraryCharacter,
+  onOpenLibraryWeapon,
   onNavigateTab,
   onOpenSyncModal
 }: OverviewViewProps) {
   const [autoRotate, setAutoRotate] = useState(true);
   const [heroIdx, setHeroIdx] = useState(0);
+  const [bannerSlideIdx, setBannerSlideIdx] = useState(0);
+  const [bannerPaused, setBannerPaused] = useState(false);
   const [expandedRegionId, setExpandedRegionId] = useState<string | null>(null);
   const [failedRegionIcons, setFailedRegionIcons] = useState<Record<string, boolean>>({});
   const [redeemCodes, setRedeemCodes] = useState<
     Array<{ code: string; rewards: string }>
   >([]);
+  const [liveBanners, setLiveBanners] = useState<{
+    version: string;
+    banners: Array<{
+      id: number;
+      name: string;
+      endTime: number;
+      characters: Array<{
+        id: string;
+        name: string;
+        icon: string;
+        element: string;
+        rarity: number;
+      }>;
+      weapons?: Array<{
+        id: string;
+        name: string;
+        icon: string;
+        rarity: number;
+      }>;
+    }>;
+  }>({ version: '', banners: [] });
+  const [liveEvents, setLiveEvents] = useState<CalendarEventItem[]>([]);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarEventId, setCalendarEventId] = useState<number | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [redeemedCodes, setRedeemedCodes] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('teyvat_nexus_redeemed_codes');
+      if (saved) setRedeemedCodes(JSON.parse(saved) as Record<string, boolean>);
+    } catch {
+      // ignora erro de localStorage
+    }
+  }, []);
+
+  const markCodeRedeemed = (code: string) => {
+    setRedeemedCodes((prev) => {
+      if (prev[code]) return prev;
+      const next = { ...prev, [code]: true };
+      try {
+        localStorage.setItem('teyvat_nexus_redeemed_codes', JSON.stringify(next));
+      } catch {
+        // ignora
+      }
+      return next;
+    });
+  };
+
+  const toggleRedeemedCode = (code: string) => {
+    setRedeemedCodes((prev) => {
+      const next = { ...prev, [code]: !prev[code] };
+      try {
+        localStorage.setItem('teyvat_nexus_redeemed_codes', JSON.stringify(next));
+      } catch {
+        // ignora
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     let active = true;
@@ -108,6 +175,17 @@ export function OverviewView({
       .then((data: { codes?: Array<{ code: string; rewards: string }> }) => {
         if (active && Array.isArray(data?.codes)) {
           setRedeemCodes(data.codes);
+        }
+      })
+      .catch(() => {});
+    fetch('/api/banners')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data && Array.isArray(data.banners)) {
+          setLiveBanners({ version: data.version || '', banners: data.banners });
+          if (Array.isArray(data.events)) {
+            setLiveEvents(data.events);
+          }
         }
       })
       .catch(() => {});
@@ -139,10 +217,35 @@ export function OverviewView({
         .sort((a, b) => b.evalData.idealScore - a.evalData.idealScore),
     [chars]
   );
-  const topIdealBuilds = evaluatedBuilds.slice(0, 4);
+  const topIdealBuilds = evaluatedBuilds.slice(0, 6);
   const ssBuildCount = evaluatedBuilds.filter(
     (b) => b.evalData.tier === 'SS' || b.evalData.tier === 'S+'
   ).length;
+
+  const activeBannerSlides = useMemo(() => {
+    const slides: Array<{
+      kind: 'character' | 'weapon';
+      label: string;
+      banner: (typeof liveBanners.banners)[number];
+    }> = [];
+    for (const b of liveBanners.banners) {
+      const star5 = b.characters.find((c) => c.rarity === 5);
+      if (star5) {
+        slides.push({ kind: 'character', label: star5.name, banner: b });
+      } else if (Array.isArray(b.weapons) && b.weapons.length > 0) {
+        slides.push({ kind: 'weapon', label: 'Banner de Armas', banner: b });
+      }
+    }
+    return slides;
+  }, [liveBanners.banners]);
+
+  useEffect(() => {
+    if (bannerPaused || activeBannerSlides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setBannerSlideIdx((prev) => (prev + 1) % activeBannerSlides.length);
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, [bannerPaused, activeBannerSlides.length]);
 
   useEffect(() => {
     if (!autoRotate || heroPool.length <= 1) return;
@@ -199,9 +302,9 @@ export function OverviewView({
 
   return (
     <div className="space-y-5">
-      {/* 1. HERO EDITORIAL FULL-BLEED (Arte livre e sem corte no PC + compacto no Mobile) */}
+      {/* 1. HERO EDITORIAL FULL-BLEED IMPONENTE (sempre maior e mais majestoso que o Banner Atual!) */}
       {sections.hero && (
-        <section className="nexus-celestial-card relative min-h-[310px] overflow-hidden rounded-2xl transition-all duration-500">
+        <section className="nexus-celestial-card relative min-h-[375px] overflow-hidden rounded-2xl transition-all duration-500 sm:min-h-[410px]">
           {/* Atmosfera do personagem em destaque */}
           <div
             className="nexus-starfield pointer-events-none absolute inset-0 opacity-90"
@@ -239,7 +342,39 @@ export function OverviewView({
             </div>
           )}
 
-          <div className="relative z-10 flex flex-col justify-between gap-5 p-5 sm:p-7 lg:flex-row lg:items-end">
+          {/* Controles Minimalistas do Carrossel no Topo Direito (apenas o player — nome fica na base!) */}
+          {heroChar && heroPool.length > 1 && (
+            <div className="relative z-20 flex items-center justify-end px-5 pt-4 sm:px-7 lg:absolute lg:right-5 lg:top-5 lg:px-0 lg:pt-0">
+              <div className="flex items-center gap-1 rounded-full border border-white/15 bg-black/45 p-1 backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => stepHeroChar(-1)}
+                  aria-label="Personagem anterior"
+                  className="rounded-full p-1.5 text-slate-200 transition hover:bg-white/10 hover:text-white"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAutoRotate((v) => !v)}
+                  aria-label={autoRotate ? 'Pausar carrossel' : 'Retomar carrossel'}
+                  className="rounded-full p-1.5 text-amber-300 transition hover:bg-white/10"
+                >
+                  {autoRotate ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepHeroChar(1)}
+                  aria-label="Próximo personagem"
+                  className="rounded-full p-1.5 text-slate-200 transition hover:bg-white/10 hover:text-white"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="relative z-10 flex min-h-[375px] flex-col justify-between gap-5 p-6 sm:min-h-[410px] sm:p-8 lg:flex-row lg:items-end">
             {/* Lado Esquerdo: Identidade + Métricas Únicas da Conta */}
             <div className="w-full max-w-xl">
               <div className="mb-2.5 flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-200">
@@ -272,139 +407,146 @@ export function OverviewView({
                     : profileError || 'Conecte seu UID ou entre na sua conta para analisar builds ideais, metas e exploração.'}
               </p>
 
-              {/* Barra Única de Status da Conta com Ícones Oficiais do Genshin (2x3 sem estourar texto!) */}
-              <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('account')}
-                  className="rounded-xl border border-sky-400/30 bg-black/50 p-2.5 text-left transition hover:-translate-y-0.5 hover:border-sky-400/65"
-                >
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                    <span>Resina</span>
-                    <img
-                      src="https://enka.network/ui/UI_ItemIcon_210.png"
-                      alt="Resina Original"
-                      className="h-5 w-5 object-contain"
-                    />
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-extrabold text-sky-300">
-                    {hasResin ? `${resin}/200` : '—'}
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-200"
-                      style={{ width: `${resinPct}%` }}
-                    />
-                  </div>
-                  <div className="mt-1 truncate text-[10px] text-slate-400">
-                    {hasResin
-                      ? missingResin === 0
-                        ? 'Cheia agora'
-                        : `Cheia às ${resinFullAt} (${fullH}h${fullM}m)`
-                      : 'Conectar'}
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('exploration')}
-                  className="rounded-xl border border-purple-400/30 bg-black/50 p-2.5 text-left transition hover:-translate-y-0.5 hover:border-purple-400/65"
-                >
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                    <span>Abismo</span>
-                    <img
-                      src="https://static.wikia.nocookie.net/gensin-impact/images/1/1c/Icon_Abyssal_Star.png"
-                      alt="Abismo Espiral"
-                      className="h-5 w-5 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
-                    />
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-extrabold text-purple-300">
-                    {profile ? profile.abyss : '—'}
-                  </div>
-                  <div className="mt-2 text-[10px] text-slate-400">Salas →</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('exploration')}
-                  className="rounded-xl border border-rose-400/30 bg-black/50 p-2.5 text-left transition hover:-translate-y-0.5 hover:border-rose-400/65"
-                >
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                    <span>Teatro</span>
-                    <span className="flex h-5 w-5 items-center justify-center rounded-md bg-slate-900/80 p-0.5">
+              {/* Geometria Mista Limpa e Simétrica: Linha 1 (3 destaques — grade 2 col no mobile, flex limpo no PC!) + Linha 2 (4 cápsulas de Endgame) */}
+              <div className="mt-5 flex flex-col gap-2.5">
+                {/* Linha 1: Resina Radial + Elenco + Conquistas */}
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('account')}
+                    className="col-span-2 group flex items-center gap-3 rounded-2xl border border-white/12 bg-black/45 px-3 py-2 text-left backdrop-blur-md transition hover:-translate-y-0.5 hover:border-amber-300/45 sm:col-span-1 sm:rounded-full sm:py-1.5 sm:pl-2 sm:pr-4"
+                  >
+                    <AnimatedRing percent={resinPct} size={44} strokeWidth={3.5} color="#7dd3fc">
                       <img
-                        src="https://static.wikia.nocookie.net/gensin-impact/images/1/15/System_Imaginarium_Theater.png"
-                        alt="Teatro Imaginário"
-                        className="h-4 w-4 object-contain"
+                        src="https://enka.network/ui/UI_ItemIcon_210.png"
+                        alt="Resina Original"
+                        className="h-5 w-5 object-contain"
                       />
-                    </span>
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-extrabold text-rose-300">
-                    {profile?.theater || '—'}
-                  </div>
-                  <div className="mt-2 truncate text-[10px] text-slate-400">
-                    Imaginário →
-                  </div>
-                </button>
+                    </AnimatedRing>
+                    <div>
+                      <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                        Resina Original
+                      </div>
+                      <div className="font-mono text-sm font-extrabold text-white">
+                        {hasResin ? `${resin}` : '—'}
+                        <span className="text-[11px] font-normal text-slate-400">/200</span>
+                      </div>
+                      <div className="text-[9px] text-sky-200/80">
+                        {hasResin
+                          ? missingResin === 0
+                            ? 'Cheia agora'
+                            : `Cheia às ${resinFullAt}`
+                          : 'Conectar'}
+                      </div>
+                    </div>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab(profile?.stygian ? 'exploration' : 'rankings')}
-                  className="rounded-xl border border-orange-400/30 bg-black/50 p-2.5 text-left transition hover:-translate-y-0.5 hover:border-orange-400/65"
-                >
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                    <span>{profile?.stygian ? 'Confronto' : 'Builds SS'}</span>
-                    <Crown className="h-4 w-4 text-amber-300" />
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-extrabold text-amber-300">
-                    {profile?.stygian || `${ssBuildCount} SS`}
-                  </div>
-                  <div className="mt-2 truncate text-[10px] text-slate-400">
-                    {profile?.stygian ? 'Endgame →' : 'Builds Ideais →'}
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('exploration')}
-                  className="rounded-xl border border-emerald-400/30 bg-black/50 p-2.5 text-left transition hover:-translate-y-0.5 hover:border-emerald-400/65"
-                >
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                    <span>Conquistas</span>
-                    <img
-                      src="https://enka.network/ui/UI_AchievementIcon_O001.png"
-                      alt="Conquistas"
-                      className="h-5 w-5 object-contain"
-                    />
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-extrabold text-emerald-300">
-                    {profile ? profile.achievements.toLocaleString('pt-BR') : '—'}
-                  </div>
-                  <div className="mt-2 text-[10px] text-slate-400">Exploração →</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('showcase')}
-                  className="rounded-xl border border-amber-400/35 bg-black/50 p-2.5 text-left transition hover:-translate-y-0.5 hover:border-amber-300/70"
-                >
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                    <span>Elenco</span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('showcase')}
+                    className="group flex items-center gap-2.5 rounded-2xl border border-white/12 bg-black/45 px-3 py-2 text-left backdrop-blur-md transition hover:-translate-y-0.5 hover:border-amber-300/45 sm:rounded-full sm:pl-2.5 sm:pr-4"
+                  >
                     <img
                       src={heroChar?.avatarUrl || 'https://enka.network/ui/UI_ItemIcon_224.png'}
                       alt="Elenco"
-                      className="h-5 w-5 rounded-full object-cover ring-1 ring-amber-300/60"
+                      className="h-9 w-9 rounded-full object-cover ring-2 ring-amber-300/40"
                     />
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-extrabold text-amber-300">
-                    {chars.length}
-                  </div>
-                  <div className="mt-2 text-[10px] text-amber-200">Cards →</div>
-                </button>
+                    <div>
+                      <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                        Elenco
+                      </div>
+                      <div className="font-mono text-sm font-extrabold text-white">
+                        {chars.length}{' '}
+                        <span className="text-[10px] font-medium text-amber-200">Cards</span>
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('exploration')}
+                    className="group flex items-center gap-2.5 rounded-2xl border border-white/12 bg-black/45 px-3 py-2 text-left backdrop-blur-md transition hover:-translate-y-0.5 hover:border-amber-300/45 sm:rounded-full sm:pl-3 sm:pr-4"
+                  >
+                    <img
+                      src="https://enka.network/ui/UI_AchievementIcon_O001.png"
+                      alt="Conquistas"
+                      className="h-7 w-7 object-contain"
+                    />
+                    <div>
+                      <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                        Conquistas
+                      </div>
+                      <div className="font-mono text-sm font-extrabold text-white">
+                        {profile ? profile.achievements.toLocaleString('pt-BR') : '—'}
+                      </div>
+                    </div>
+                  </button>
+                </div>
+
+                {/* Linha 2: 4 Cápsulas de Endgame alinhadas em uma grade limpa */}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('exploration')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-white/25"
+                  >
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-slate-900/85 p-0.5">
+                      <img
+                        src="https://static.wikia.nocookie.net/gensin-impact/images/1/1c/Icon_Abyssal_Star.png"
+                        alt="Abismo Espiral"
+                        className="h-3 w-3 object-contain"
+                      />
+                    </span>
+                    <span className="text-[11px] text-slate-400">Abismo</span>
+                    <span className="font-mono text-[11px] font-bold text-white">
+                      {profile ? profile.abyss : '—'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('exploration')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-white/25"
+                  >
+                    <img
+                      src="https://static.wikia.nocookie.net/gensin-impact/images/1/15/System_Imaginarium_Theater.png"
+                      alt="Teatro Imaginário"
+                      className="h-3.5 w-3.5 shrink-0 object-contain"
+                    />
+                    <span className="text-[11px] text-slate-400">Teatro</span>
+                    <span className="font-mono text-[11px] font-bold text-white">
+                      {profile?.theater || '—'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('exploration')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-rose-300/45"
+                  >
+                    <span className="text-xs text-rose-400">⚔</span>
+                    <span className="text-[11px] text-slate-400">Confronto</span>
+                    <span className="font-mono text-[11px] font-bold text-white">
+                      {profile?.stygian || '—'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('rankings')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-amber-300/45"
+                  >
+                    <Crown className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                    <span className="text-[11px] text-slate-400">Builds</span>
+                    <span className="font-mono text-[11px] font-bold text-amber-200">
+                      {ssBuildCount} SS
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Mobile Portrait + Pill Flutuante do Personagem em Destaque */}
+            {/* Mobile Portrait + Cápsula Elegante com Nome do Personagem na base direita */}
             {heroChar && (
               <div className="flex flex-col items-center gap-2.5 lg:items-end">
                 <button
@@ -429,219 +571,465 @@ export function OverviewView({
                   />
                 </button>
 
-                <div className="nx-keep-dark-text flex items-center gap-2.5 rounded-xl border border-white/15 bg-black/75 px-3.5 py-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenCharacterDetail(heroChar.id)}
-                    className="flex min-w-0 items-center gap-2 text-left"
-                  >
-                    <ElementIcon
-                      element={heroChar.element}
-                      className="h-5 w-5 shrink-0"
-                      color={heroEl?.color}
-                    />
-                    <div className="min-w-0">
-                      <div
-                        data-element={heroChar.element}
-                        className="nx-el-text truncate font-display text-base font-extrabold"
-                      >
-                        {heroChar.name}
-                      </div>
-                      <div className="truncate text-[11px] font-medium text-slate-200">
-                        Nv.{heroChar.level} · C{heroChar.constellation} · {heroRegionAtm.name}
-                      </div>
-                    </div>
-                  </button>
-
-                  {heroPool.length > 1 && (
-                    <div className="ml-1 flex shrink-0 items-center gap-1 border-l border-white/15 pl-2">
-                      <button
-                        type="button"
-                        onClick={() => stepHeroChar(-1)}
-                        aria-label="Personagem anterior"
-                        className="rounded-lg border border-white/15 bg-black/40 p-1.5 text-slate-200 hover:border-amber-300/60"
-                      >
-                        <ChevronLeft className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAutoRotate((v) => !v)}
-                        aria-label={autoRotate ? 'Pausar carrossel' : 'Retomar carrossel'}
-                        className="rounded-lg border border-white/15 bg-black/40 p-1.5 text-amber-300 hover:border-amber-300/60"
-                      >
-                        {autoRotate ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => stepHeroChar(1)}
-                        aria-label="Próximo personagem"
-                        className="rounded-lg border border-white/15 bg-black/40 p-1.5 text-slate-200 hover:border-amber-300/60"
-                      >
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenCharacterDetail(heroChar.id)}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/50 px-3.5 py-1.5 text-left backdrop-blur-md transition hover:border-amber-300/60"
+                >
+                  <ElementIcon
+                    element={heroChar.element}
+                    className="h-4 w-4 shrink-0"
+                    color={heroEl?.color}
+                  />
+                  <span className="max-w-[160px] truncate text-xs font-bold text-white">
+                    {heroChar.name}
+                  </span>
+                  <span className="font-mono text-[10px] text-amber-200">
+                    Nv.{heroChar.level} · C{heroChar.constellation}
+                  </span>
+                </button>
               </div>
             )}
           </div>
         </section>
       )}
 
-      {/* 2. BENTO INTELIGENTE: Melhores Builds Ideais da Sua Conta + Metas & Pity */}
-      {sections.panels && (
-        <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Melhores Builds (focado na Build Ideal real, sem competição global) */}
-          <div className="nexus-celestial-card rounded-2xl p-4 sm:p-5 lg:col-span-7">
-            <div className="mb-3.5 flex items-center justify-between gap-2">
-              <div>
-                <h2 className="flex items-center gap-2 font-display text-base font-bold text-white">
-                  <Trophy className="h-4 w-4 text-amber-300" />
-                  Melhores Builds da Sua Conta
-                </h2>
-                <p className="text-[11px] text-slate-400">
-                  Avaliados pela build ideal de cada personagem (DEF, Vida, Prof., Recarga e Crítico).
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('rankings')}
-                className="flex shrink-0 items-center gap-1 text-xs font-semibold text-amber-200 hover:underline"
-              >
-                Ver Todos
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
+      {/* 1.5 BANNER ATUAL EM CARROSSEL CINEMATOGRÁFICO (Personagens + Armas + Regional automático!) */}
+      {activeBannerSlides.length > 0 && (() => {
+        const currentSlide = activeBannerSlides[bannerSlideIdx % activeBannerSlides.length];
+        if (!currentSlide) return null;
+        const { banner, kind } = currentSlide;
+        const daysLeft =
+          banner.endTime > 0
+            ? Math.max(0, Math.ceil((banner.endTime * 1000 - Date.now()) / 86_400_000))
+            : null;
 
-            {topIdealBuilds.length > 0 ? (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {topIdealBuilds.map(({ ch, evalData }, idx) => {
-                  const el = ELEMENT_THEME[ch.element];
+        return (
+          <section
+            onMouseEnter={() => setBannerPaused(true)}
+            onMouseLeave={() => setBannerPaused(false)}
+            className="nexus-celestial-card relative overflow-hidden rounded-2xl p-4 sm:p-6"
+          >
+            {/* Barra superior: Título + Abas dos Banners + Setas do Carrossel */}
+            <div className="relative z-20 mb-4 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 font-display text-sm font-extrabold text-white sm:text-base">
+                  <Sparkles className="h-4 w-4 text-amber-300" />
+                  Banner Atual {liveBanners.version ? `· v${liveBanners.version}` : ''}
+                </span>
+                {daysLeft !== null && (
+                  <span className="rounded-full border border-amber-300/35 bg-amber-400/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-amber-200">
+                    {daysLeft}d restantes
+                  </span>
+                )}
+              </div>
+
+              <div className="flex w-full items-center gap-1.5 overflow-x-auto pb-0.5 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
+                {activeBannerSlides.map((s, idx) => {
+                  const isAct = idx === bannerSlideIdx % activeBannerSlides.length;
                   return (
                     <button
-                      key={ch.id}
+                      key={`${s.banner.id}-${idx}`}
                       type="button"
-                      onClick={() => onOpenCharacterDetail(ch.id)}
-                      className="group flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-3 text-left transition hover:-translate-y-0.5 hover:border-amber-300/55"
+                      onClick={() => setBannerSlideIdx(idx)}
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                        isAct
+                          ? 'border-amber-300 bg-amber-400 text-slate-950 shadow'
+                          : 'border-white/15 bg-black/30 text-slate-300 hover:border-amber-300/50 hover:text-white'
+                      }`}
                     >
-                      <div className="relative shrink-0">
-                        <img
-                          src={ch.avatarUrl}
-                          alt={ch.name}
-                          className="h-12 w-12 rounded-full border-2 object-cover"
-                          style={{ borderColor: el.color }}
-                        />
-                        <span
-                          className="nx-keep-dark-text absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-black/60 font-mono text-[10px] font-extrabold"
-                          style={{ backgroundColor: evalData.tierColor, color: '#050914' }}
-                        >
-                          {evalData.tier}
-                        </span>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="truncate font-display text-sm font-bold text-white">
-                            #{idx + 1} {ch.name}
-                          </span>
-                          <span
-                            className="shrink-0 font-mono text-xs font-extrabold"
-                            style={{ color: evalData.tierColor }}
-                          >
-                            {evalData.idealScore}%
-                          </span>
-                        </div>
-                        <div className="truncate text-[10px] text-slate-400">
-                          {getPrimaryStatPreview(ch)}
-                        </div>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${evalData.idealScore}%`,
-                              backgroundColor: evalData.tierColor
-                            }}
-                          />
-                        </div>
-                      </div>
+                      {s.label}
                     </button>
                   );
                 })}
+                {activeBannerSlides.length > 1 && (
+                  <div className="ml-1 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBannerSlideIdx(
+                          (prev) => (prev - 1 + activeBannerSlides.length) % activeBannerSlides.length
+                        )
+                      }
+                      aria-label="Banner anterior"
+                      className="rounded-full border border-white/15 bg-black/30 p-1.5 text-slate-200 hover:border-amber-300/60"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBannerSlideIdx((prev) => (prev + 1) % activeBannerSlides.length)
+                      }
+                      aria-label="Próximo banner"
+                      className="rounded-full border border-white/15 bg-black/30 p-1.5 text-slate-200 hover:border-amber-300/60"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-white/15 bg-black/20 p-6 text-center text-xs text-slate-400">
-                Sincronize sua conta para calcular o índice de Build Ideal dos seus personagens.
-              </div>
-            )}
-          </div>
+            </div>
 
-          {/* Coluna Compacta: Metas & Desejos (sem repetir Resina!) */}
-          <div className="flex flex-col gap-4 lg:col-span-5">
-            <button
-              type="button"
-              onClick={() => onNavigateTab('goals')}
-              className="nexus-celestial-card flex flex-1 flex-col justify-between rounded-2xl p-4 text-left transition hover:border-amber-300/50"
-            >
-              <div className="mb-2 flex w-full items-center justify-between">
-                <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-white">
-                  <Target className="h-4 w-4 text-emerald-300" />
-                  Metas &amp; Pré-Farm ({goals.length})
-                </h3>
-                <span className="text-[11px] font-semibold text-amber-200">+ Gerenciar</span>
-              </div>
-              {goals.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  Defina metas de constelação, arma e materiais de ascensão para seus próximos personagens.
-                </p>
-              ) : (
-                <div className="w-full space-y-2">
-                  {goals.slice(0, 2).map((goal) => {
-                    const have = goal.materials.reduce((a, m) => a + m.have, 0);
-                    const need = Math.max(1, goal.materials.reduce((a, m) => a + m.need, 0));
-                    const pct = Math.min(100, Math.round((have / need) * 100));
-                    return (
-                      <div key={goal.id}>
-                        <div className="mb-1 flex justify-between text-xs">
-                          <span className="font-medium text-slate-200">
-                            {goal.characterName} · C{goal.targetConstellation}
-                          </span>
-                          <span className="font-mono font-bold text-emerald-300">{pct}%</span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                          <div
-                            className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-amber-300"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
+            {/* SLIDE DE PERSONAGEM (Anastasya, Danica ou Banner Regional) */}
+            {kind === 'character' && (() => {
+              const star5 = banner.characters.find((c) => c.rarity === 5);
+              if (!star5) return null;
+              const star4s = banner.characters.filter((c) => c.rarity === 4).slice(0, 4);
+              const owned = chars.some(
+                (c) =>
+                  c.id === star5.id ||
+                  c.name.toLowerCase() === star5.name.toLowerCase()
+              );
+              const bannerElKey = (
+                ['Pyro', 'Hydro', 'Cryo', 'Electro', 'Anemo', 'Geo', 'Dendro'].includes(
+                  star5.element
+                )
+                  ? star5.element
+                  : 'Cryo'
+              ) as keyof typeof ELEMENT_THEME;
+              const bannerEl = ELEMENT_THEME[bannerElKey];
+              const bigArtUrl = star5.icon.includes('UI_AvatarIcon_')
+                ? star5.icon.replace('UI_AvatarIcon_', 'UI_Gacha_AvatarImg_')
+                : `https://gi.yatta.moe/assets/UI/UI_Gacha_AvatarImg_${encodeURIComponent(star5.name.replace(/\s+/g, ''))}.png`;
+
+              return (
+                <div className="relative flex min-h-[210px] flex-col justify-between gap-4 sm:min-h-[235px] lg:flex-row lg:items-center">
+                  <div
+                    className="pointer-events-none absolute -inset-6 opacity-70"
+                    style={{
+                      background: `radial-gradient(ellipse at 74% 50%, ${bannerEl.glow}, transparent 58%)`
+                    }}
+                  />
+
+                  {/* Arte Inteira Grande à Direita (Desktop) */}
+                  <div className="pointer-events-none absolute -bottom-6 -right-6 -top-12 hidden w-[62%] items-center justify-end overflow-hidden lg:flex">
+                    <img
+                      key={star5.id}
+                      src={bigArtUrl}
+                      alt={star5.name}
+                      className="h-full w-full object-contain object-right transition duration-500"
+                      style={{
+                        WebkitMaskImage:
+                          'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.4) 22%, #000 50%, #000 94%, transparent 100%)',
+                        maskImage:
+                          'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.4) 22%, #000 50%, #000 94%, transparent 100%)'
+                      }}
+                      onError={(e) => {
+                        if (e.currentTarget.src !== star5.icon) {
+                          e.currentTarget.src = star5.icon;
+                        }
+                      }}
+                    />
+                  </div>
+
+                  {/* Informações à Esquerda */}
+                  <div className="relative z-10 max-w-lg space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold"
+                        style={{
+                          borderColor: `${bannerEl.color}66`,
+                          backgroundColor: `${bannerEl.color}20`,
+                          color: bannerEl.color
+                        }}
+                      >
+                        <ElementIcon
+                          element={bannerElKey}
+                          className="h-3.5 w-3.5"
+                          color={bannerEl.color}
+                        />
+                        {bannerElKey}
+                      </span>
+                      <span className="text-xs font-bold text-amber-300">★★★★★</span>
+                      {owned && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-300">
+                          <Check className="h-3 w-3" />
+                          Adquirido na conta
+                        </span>
+                      )}
+                    </div>
+
+                    <div>
+                      <h3 className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                        {star5.name}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-400">{banner.name}</p>
+                    </div>
+
+                    {star4s.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-semibold text-slate-400">4★ em destaque:</span>
+                        {star4s.map((s4) => (
+                          <button
+                            key={s4.id}
+                            type="button"
+                            onClick={() => onOpenLibraryCharacter(s4.name)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-purple-300/30 bg-black/30 py-0.5 pl-1 pr-2.5 text-[11px] font-semibold text-slate-200 transition hover:border-amber-300/60"
+                          >
+                            <img
+                              src={s4.icon}
+                              alt={s4.name}
+                              className="h-5 w-5 rounded-full object-cover"
+                            />
+                            {s4.name}
+                          </button>
+                        ))}
                       </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onOpenLibraryCharacter(star5.name)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 shadow transition hover:bg-amber-300"
+                      >
+                        Ver Talentos &amp; Constelações
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigateTab('library')}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/30 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-amber-300/50"
+                      >
+                        Biblioteca Completa
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Arte Mobile */}
+                  <div className="relative z-10 flex h-48 items-center justify-center lg:hidden">
+                    <img
+                      src={bigArtUrl}
+                      alt={star5.name}
+                      className="h-full w-auto object-contain"
+                      onError={(e) => {
+                        if (e.currentTarget.src !== star5.icon) {
+                          e.currentTarget.src = star5.icon;
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* SLIDE DO BANNER DE ARMAS */}
+            {kind === 'weapon' && (() => {
+              const star5Weps = (banner.weapons || []).filter((w) => w.rarity === 5);
+              const star4Weps = (banner.weapons || []).filter((w) => w.rarity === 4).slice(0, 5);
+              return (
+                <div className="relative z-10 min-h-[210px] space-y-3 sm:min-h-[235px]">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {star5Weps.map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => onOpenLibraryWeapon(w.name)}
+                        className="nx-lib-card-5 group flex items-center gap-4 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5"
+                      >
+                        <img
+                          src={w.icon}
+                          alt={w.name}
+                          className="h-20 w-20 shrink-0 object-contain drop-shadow-[0_8px_18px_rgba(245,158,11,0.35)] transition duration-300 group-hover:scale-110"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold text-amber-300">
+                            ★★★★★ · Arma 5★ em Destaque
+                          </div>
+                          <div className="mt-0.5 truncate font-display text-base font-extrabold text-white">
+                            {w.name}
+                          </div>
+                          <div className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-amber-200 group-hover:underline">
+                            Ver Passiva R1/R5 &amp; Atributos
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  {star4Weps.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5">
+                      <span className="text-[11px] font-bold text-purple-300">Armas 4★:</span>
+                      {star4Weps.map((w4) => (
+                        <button
+                          key={w4.id}
+                          type="button"
+                          onClick={() => onOpenLibraryWeapon(w4.name)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-purple-300/25 bg-purple-500/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-amber-300/60"
+                        >
+                          <img src={w4.icon} alt={w4.name} className="h-5 w-5 object-contain" />
+                          <span>{w4.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </section>
+        );
+      })()}
+
+      {/* 2. BENTO EQUILIBRADO: Melhores Builds Ideais da Sua Conta (6 cards) + Metas, Desejos & Códigos */}
+      {sections.panels && (
+        <section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+          {/* Melhores Builds (alinhado sem espaço vazio) */}
+          <div className="nexus-celestial-card flex flex-col justify-between rounded-2xl p-4 sm:p-5 lg:col-span-7">
+            <div>
+              <div className="mb-3.5 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 font-display text-base font-bold text-white">
+                    <Trophy className="h-4 w-4 text-amber-300" />
+                    Melhores Builds da Sua Conta
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Avaliados pela build ideal de cada personagem (DEF, Vida, Prof., Recarga e Crítico).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('rankings')}
+                  className="flex shrink-0 items-center gap-1 text-xs font-semibold text-amber-200 hover:underline"
+                >
+                  Ver Todos
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              {topIdealBuilds.length > 0 ? (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {topIdealBuilds.map(({ ch, evalData }, idx) => {
+                    const el = ELEMENT_THEME[ch.element];
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => onOpenCharacterDetail(ch.id)}
+                        className="group flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-3 text-left transition hover:-translate-y-0.5 hover:border-amber-300/55"
+                      >
+                        <div className="relative shrink-0">
+                          <img
+                            src={ch.avatarUrl}
+                            alt={ch.name}
+                            className="h-12 w-12 rounded-full border-2 object-cover"
+                            style={{ borderColor: el.color }}
+                          />
+                          <span
+                            className="nx-keep-dark-text absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-black/60 font-mono text-[10px] font-extrabold"
+                            style={{ backgroundColor: evalData.tierColor, color: '#050914' }}
+                          >
+                            {evalData.tier}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="truncate font-display text-sm font-bold text-white">
+                              #{idx + 1} {ch.name}
+                            </span>
+                            <span
+                              className="shrink-0 font-mono text-xs font-extrabold"
+                              style={{ color: evalData.tierColor }}
+                            >
+                              {evalData.idealScore}%
+                            </span>
+                          </div>
+                          <div className="truncate text-[10px] text-slate-400">
+                            {getPrimaryStatPreview(ch)}
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${evalData.idealScore}%`,
+                                backgroundColor: evalData.tierColor
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </button>
                     );
                   })}
                 </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-white/15 bg-black/20 p-6 text-center text-xs text-slate-400">
+                  Sincronize sua conta para calcular o índice de Build Ideal dos seus personagens.
+                </div>
               )}
-            </button>
+            </div>
+          </div>
 
-            <button
-              type="button"
-              onClick={() => onNavigateTab('wishes')}
-              className="nexus-celestial-card flex flex-1 flex-col justify-between rounded-2xl p-4 text-left transition hover:border-amber-300/50"
-            >
-              <div className="mb-2 flex w-full items-center justify-between">
-                <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-white">
-                  <Sparkles className="h-4 w-4 text-amber-300" />
-                  Histórico de Desejos
-                </h3>
-                <span className="font-mono text-[11px] font-bold text-sky-300">
-                  Pity {pity.since5}/{maxPity}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>
-                  {activeWishes.length > 0
-                    ? `${activeWishes.length} registros · ${guaranteed[activeBanner] ? '50/50 Garantido' : 'No 50/50'}`
-                    : 'Nenhum desejo importado ainda'}
-                </span>
-                <span className="text-[11px] font-semibold text-amber-200">Abrir →</span>
-              </div>
-            </button>
+          {/* Coluna Direita Simétrica: Metas + Desejos lado a lado no topo & Códigos Ativos embaixo */}
+          <div className="flex flex-col gap-4 lg:col-span-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => onNavigateTab('goals')}
+                className="nexus-celestial-card flex flex-col justify-between rounded-2xl p-4 text-left transition hover:border-amber-300/50"
+              >
+                <div className="mb-2 flex w-full items-center justify-between gap-1">
+                  <h3 className="flex items-center gap-1.5 font-display text-xs font-bold text-white">
+                    <Target className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                    Metas ({goals.length})
+                  </h3>
+                  <span className="text-[10px] font-semibold text-amber-200">+ Gerenciar</span>
+                </div>
+                {goals.length === 0 ? (
+                  <p className="text-[11px] text-slate-400">
+                    Crie metas de ascensão e pré-farm.
+                  </p>
+                ) : (
+                  <div className="w-full space-y-2">
+                    {goals.slice(0, 2).map((goal) => {
+                      const have = goal.materials.reduce((a, m) => a + m.have, 0);
+                      const need = Math.max(1, goal.materials.reduce((a, m) => a + m.need, 0));
+                      const pct = Math.min(100, Math.round((have / need) * 100));
+                      return (
+                        <div key={goal.id}>
+                          <div className="mb-1 flex justify-between text-[11px]">
+                            <span className="truncate font-medium text-slate-200">
+                              {goal.characterName} · C{goal.targetConstellation}
+                            </span>
+                            <span className="font-mono font-bold text-emerald-300">{pct}%</span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full rounded-full bg-emerald-400"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigateTab('wishes')}
+                className="nexus-celestial-card flex flex-col justify-between rounded-2xl p-4 text-left transition hover:border-amber-300/50"
+              >
+                <div className="mb-2 flex w-full items-center justify-between gap-1">
+                  <h3 className="flex items-center gap-1.5 font-display text-xs font-bold text-white">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                    Desejos
+                  </h3>
+                  <span className="font-mono text-[10px] font-bold text-sky-300">
+                    {pity.since5}/{maxPity}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-[11px] text-slate-400">
+                    {activeWishes.length > 0
+                      ? `${activeWishes.length} tiros · ${guaranteed[activeBanner] ? 'Garantido' : 'No 50/50'}`
+                      : 'Importe seu histórico'}
+                  </div>
+                  <div className="text-[11px] font-semibold text-amber-200">Abrir Pity →</div>
+                </div>
+              </button>
+            </div>
 
             {/* Códigos de Resgate Ativos no Momento */}
             <div className="nexus-celestial-card rounded-2xl p-4">
@@ -657,43 +1045,67 @@ export function OverviewView({
               {redeemCodes.length === 0 ? (
                 <p className="text-xs text-slate-400">Buscando códigos ativos da HoYoverse...</p>
               ) : (
-                <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
-                  {redeemCodes.map((item) => (
-                    <div
-                      key={item.code}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/35 px-2.5 py-1.5"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-mono text-xs font-extrabold tracking-wide text-amber-200">
-                          {item.code}
+                <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                  {redeemCodes.map((item) => {
+                    const isDone = Boolean(redeemedCodes[item.code]);
+                    return (
+                      <div
+                        key={item.code}
+                        className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 transition ${
+                          isDone
+                            ? 'border-white/5 bg-black/20 opacity-55'
+                            : 'border-white/10 bg-black/35'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div
+                            className={`font-mono text-xs font-extrabold tracking-wide ${
+                              isDone ? 'text-slate-400 line-through' : 'text-amber-200'
+                            }`}
+                          >
+                            {item.code}
+                          </div>
+                          <div className="truncate text-[10px] text-slate-400">{item.rewards}</div>
                         </div>
-                        <div className="truncate text-[10px] text-slate-400">{item.rewards}</div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleRedeemedCode(item.code)}
+                            title={isDone ? 'Desmarcar como resgatado' : 'Marcar como já resgatado'}
+                            className={`rounded-md border px-1.5 py-1 text-[10px] font-semibold transition ${
+                              isDone
+                                ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-300'
+                                : 'border-white/15 bg-white/5 text-slate-300 hover:border-emerald-400/50'
+                            }`}
+                          >
+                            <Check className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => copyRedeemCode(item.code)}
+                            className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:border-amber-300/50"
+                            title="Copiar código"
+                          >
+                            {copiedCode === item.code ? (
+                              <Check className="h-3 w-3 text-emerald-300" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                          </button>
+                          <a
+                            href={`https://genshin.hoyoverse.com/pt/gift?code=${encodeURIComponent(item.code)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() => markCodeRedeemed(item.code)}
+                            className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 px-2 py-1 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/35"
+                          >
+                            {isDone ? 'Resgatado' : 'Resgatar'}
+                            <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => copyRedeemCode(item.code)}
-                          className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:border-amber-300/50"
-                          title="Copiar código"
-                        >
-                          {copiedCode === item.code ? (
-                            <Check className="h-3 w-3 text-emerald-300" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                        </button>
-                        <a
-                          href={`https://genshin.hoyoverse.com/pt/gift?code=${encodeURIComponent(item.code)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 px-2 py-1 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/35"
-                        >
-                          Resgatar
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -778,6 +1190,116 @@ export function OverviewView({
         </section>
       )}
 
+      {/* 3.5 CALENDÁRIO INTERATIVO DE EVENTOS & RESETS (Clicável, sem placeholders, com linha do tempo!) */}
+      {liveEvents.length > 0 && (() => {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const homeEvents = liveEvents
+          .filter((ev) => Boolean(ev.imageUrl) && ev.status !== 'ended')
+          .slice(0, 6);
+        return (
+          <section className="nexus-celestial-card rounded-2xl p-4 sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 font-display text-base font-bold text-white">
+                  <Sparkles className="h-4 w-4 text-amber-300" />
+                  Calendário de Eventos {liveBanners.version ? `· v${liveBanners.version}` : ''}
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Clique em qualquer evento para abrir a linha do tempo completa (em andamento, em breve e encerrados).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCalendarEventId(null);
+                    setCalendarOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow transition hover:bg-amber-300"
+                >
+                  Calendário Completo
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <a
+                  href="https://act.hoyolab.com/ys/event/signin-sea-v3/index.html?act_id=e202102251931481"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/35 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/20"
+                >
+                  Check-in Diário
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {homeEvents.map((ev) => {
+                const daysLeft =
+                  ev.endTime > nowSec
+                    ? Math.max(0, Math.ceil((ev.endTime - nowSec) / 86400))
+                    : null;
+                const pct =
+                  ev.startTime > 0 && ev.endTime > ev.startTime
+                    ? Math.max(
+                        5,
+                        Math.min(
+                          100,
+                          Math.round(((nowSec - ev.startTime) / (ev.endTime - ev.startTime)) * 100)
+                        )
+                      )
+                    : 50;
+                return (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => {
+                      setCalendarEventId(ev.id);
+                      setCalendarOpen(true);
+                    }}
+                    className="group flex items-center gap-3 overflow-hidden rounded-xl border border-white/10 bg-black/30 p-2.5 text-left transition hover:-translate-y-0.5 hover:border-amber-300/55"
+                  >
+                    <img
+                      src={ev.imageUrl}
+                      alt={ev.name}
+                      loading="lazy"
+                      className="h-12 w-20 shrink-0 rounded-lg bg-black/40 object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="line-clamp-1 text-xs font-bold text-white group-hover:text-amber-200">
+                        {ev.name}
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between text-[10px] font-semibold text-amber-300">
+                        <span>
+                          {daysLeft !== null
+                            ? `${daysLeft}d restantes`
+                            : ev.status === 'upcoming'
+                              ? 'Em breve'
+                              : 'Ativo na versão'}
+                        </span>
+                        <span className="text-slate-400">Detalhes →</span>
+                      </div>
+                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className="h-full rounded-full bg-amber-400"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
+
+      <EventCalendarModal
+        open={calendarOpen}
+        version={liveBanners.version}
+        events={liveEvents}
+        initialEventId={calendarEventId}
+        onClose={() => setCalendarOpen(false)}
+      />
+
       {/* 4. EVOLUÇÃO NAS REGIÕES (2 colunas no Mobile / 4 no Desktop — compacto e legível no Claro e Escuro) */}
       {sections.exploration && (
         <section className="nexus-celestial-card rounded-2xl p-4 sm:p-5">
@@ -808,7 +1330,7 @@ export function OverviewView({
 
           {explorations.length > 0 ? (
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 {explorations.slice(0, 8).map((reg) => {
                   const isSelected = expandedRegionId === reg.id;
                   const imgBg = getRegionBackgroundImage(reg.name);
@@ -833,46 +1355,42 @@ export function OverviewView({
                       />
                       <div className="nx-region-card-scrim pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/60 to-slate-950/35" />
 
-                      <div className="relative z-10">
-                        <div className="mb-2 flex items-center justify-between gap-1.5">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            {showImgIcon && resolvedIcon ? (
-                              <img
-                                src={resolvedIcon}
-                                alt={reg.name}
-                                className="nx-nation-badge h-5 w-5 shrink-0 rounded-md p-0.5 object-contain"
-                                onError={() =>
-                                  setFailedRegionIcons((prev) => ({ ...prev, [reg.id]: true }))
-                                }
+                      {/* Geometria circular radial por região (sem barras retas genéricas!) */}
+                      <div className="relative z-10 flex items-center justify-between gap-2.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          {showImgIcon && resolvedIcon ? (
+                            <img
+                              src={resolvedIcon}
+                              alt={reg.name}
+                              className="nx-nation-badge h-6 w-6 shrink-0 rounded-full p-0.5 object-contain"
+                              onError={() =>
+                                setFailedRegionIcons((prev) => ({ ...prev, [reg.id]: true }))
+                              }
+                            />
+                          ) : (
+                            <span className="nx-nation-badge flex h-6 w-6 shrink-0 items-center justify-center rounded-full p-0.5">
+                              <ElementIcon
+                                element={fallbackEl}
+                                className="h-4 w-4"
+                                color={ELEMENT_THEME[fallbackEl].color}
                               />
-                            ) : (
-                              <span className="nx-nation-badge flex h-5 w-5 shrink-0 items-center justify-center rounded-md p-0.5">
-                                <ElementIcon
-                                  element={fallbackEl}
-                                  className="h-3.5 w-3.5"
-                                  color={ELEMENT_THEME[fallbackEl].color}
-                                />
-                              </span>
-                            )}
-                            <span className="truncate text-xs font-bold text-white">
-                              {reg.name}
                             </span>
+                          )}
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-white">{reg.name}</div>
+                            <div className="text-[10px] font-medium text-slate-300">
+                              {isSelected ? 'Ocultar' : 'Detalhes'}
+                            </div>
                           </div>
-                          <span className="flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-extrabold text-amber-200">
-                            {reg.percentage}%
-                            {isSelected ? (
-                              <ChevronUp className="h-3 w-3" />
-                            ) : (
-                              <ChevronDown className="h-3 w-3" />
-                            )}
-                          </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/20">
-                          <div
-                            className="h-full rounded-full bg-gradient-to-r from-sky-400 to-amber-300"
-                            style={{ width: `${Math.min(100, reg.percentage)}%` }}
-                          />
-                        </div>
+
+                        {/* Anel circular de progresso vivo (0% → N% na 1ª vez que aparece!) */}
+                        <AnimatedRing
+                          percent={reg.percentage}
+                          size={44}
+                          strokeWidth={3}
+                          color={ELEMENT_THEME[fallbackEl].color}
+                        />
                       </div>
                     </button>
                   );

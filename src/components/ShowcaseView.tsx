@@ -10,6 +10,7 @@ import {
   Target
 } from 'lucide-react';
 import { BuildCardStudio } from '@/components/BuildCardStudio';
+import { BuildTierSeal } from '@/components/BuildTierSeal';
 import { CardElementAura } from '@/components/CardElementAura';
 import { ElementIcon } from '@/components/ElementIcon';
 import { ELEMENT_THEME } from '@/lib/assets';
@@ -70,7 +71,7 @@ async function fetchBurstMedia(
   return p;
 }
 
-/** Moldura Metálica (Dourada para 5★, Prata para 4★) com Cantos Curvados Para Dentro */
+/** Moldura Metálica 3D Chanfrada (Ouro 5★ / Prata Forjada 4★) com Cantos Côncavos e Relevo Real */
 function ConcaveRarityFrame({
   hovered,
   elementColor,
@@ -83,6 +84,8 @@ function ConcaveRarityFrame({
   idSuffix: string;
 }) {
   const gradId = `nxFrameGrad_${rarity}_${idSuffix}`;
+  const bevelHiId = `nxFrameHi_${rarity}_${idSuffix}`;
+  const bevelLoId = `nxFrameLo_${rarity}_${idSuffix}`;
   const isSilver = rarity === 4;
   return (
     <svg
@@ -93,82 +96,160 @@ function ConcaveRarityFrame({
     >
       <defs>
         {isSilver ? (
-          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#64748b" />
-            <stop offset="22%" stopColor="#e2e8f0" />
-            <stop offset="50%" stopColor="#ffffff" />
-            <stop offset="75%" stopColor="#94a3b8" />
-            <stop offset="100%" stopColor="#475569" />
-          </linearGradient>
+          <>
+            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#475569" />
+              <stop offset="18%" stopColor="#e2e8f0" />
+              <stop offset="44%" stopColor="#ffffff" />
+              <stop offset="68%" stopColor="#94a3b8" />
+              <stop offset="88%" stopColor="#cbd5e1" />
+              <stop offset="100%" stopColor="#334155" />
+            </linearGradient>
+            <linearGradient id={bevelHiId} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.92" />
+              <stop offset="50%" stopColor="#cbd5e1" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#1e293b" stopOpacity="0.85" />
+            </linearGradient>
+            <linearGradient id={bevelLoId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#0f172a" stopOpacity="0.82" />
+              <stop offset="100%" stopColor="#475569" stopOpacity="0.45" />
+            </linearGradient>
+          </>
         ) : (
-          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#8a5e16" />
-            <stop offset="22%" stopColor="#f7df96" />
-            <stop offset="50%" stopColor="#fff5cc" />
-            <stop offset="75%" stopColor="#d49f35" />
-            <stop offset="100%" stopColor="#7a5212" />
-          </linearGradient>
+          <>
+            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#6b440d" />
+              <stop offset="18%" stopColor="#f8e196" />
+              <stop offset="44%" stopColor="#fff8d6" />
+              <stop offset="68%" stopColor="#d49b2f" />
+              <stop offset="88%" stopColor="#f5d57a" />
+              <stop offset="100%" stopColor="#5c3808" />
+            </linearGradient>
+            <linearGradient id={bevelHiId} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#fffbeb" stopOpacity="0.95" />
+              <stop offset="48%" stopColor="#f7df96" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="#452806" stopOpacity="0.88" />
+            </linearGradient>
+            <linearGradient id={bevelLoId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#1c1104" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#784d10" stopOpacity="0.5" />
+            </linearGradient>
+          </>
         )}
       </defs>
 
-      {/* Borda externa metálica espessa seguindo os cantos curvados para dentro */}
+      {/* 1. Sulco de profundidade escuro espesso seguindo os cantos côncavos PARA DENTRO */}
+      <path
+        d="M 15 2.5 L 205 2.5 A 13 13 0 0 0 217.5 15 L 217.5 325 A 13 13 0 0 0 205 337.5 L 15 337.5 A 13 13 0 0 0 2.5 325 L 2.5 15 A 13 13 0 0 0 15 2.5 Z"
+        fill="none"
+        stroke={`url(#${bevelLoId})`}
+        strokeWidth={hovered ? 9.4 : 8.2}
+        vectorEffect="non-scaling-stroke"
+      />
+
+      {/* 2. Corpo metálico principal 3D encorpado com cantos côncavos PARA DENTRO (ouro 5★ / prata 4★) */}
       <path
         d="M 15 2 L 205 2 A 13 13 0 0 0 218 15 L 218 325 A 13 13 0 0 0 205 338 L 15 338 A 13 13 0 0 0 2 325 L 2 15 A 13 13 0 0 0 15 2 Z"
         fill="none"
         stroke={`url(#${gradId})`}
-        strokeWidth={hovered ? 4.4 : 3.4}
+        strokeWidth={hovered ? 6.4 : 5.4}
         vectorEffect="non-scaling-stroke"
       />
 
-      {/* Filete interno duplo metálico */}
+      {/* 3. Bisel especular superior seguindo os cantos côncavos PARA DENTRO */}
       <path
-        d="M 19 7 L 201 7 A 12 12 0 0 0 213 19 L 213 321 A 12 12 0 0 0 201 333 L 19 333 A 12 12 0 0 0 7 321 L 7 19 A 12 12 0 0 0 19 7 Z"
+        d="M 16 3.5 L 204 3.5 A 12.5 12.5 0 0 0 216.5 16 L 216.5 324 A 12.5 12.5 0 0 0 204 336.5 L 16 336.5 A 12.5 12.5 0 0 0 3.5 324 L 3.5 16 A 12.5 12.5 0 0 0 16 3.5 Z"
+        fill="none"
+        stroke={`url(#${bevelHiId})`}
+        strokeWidth="1.45"
+        vectorEffect="non-scaling-stroke"
+      />
+
+      {/* 4. Filete interno côncavo ornamental (mantém o charme dos cantos curvados para dentro sem vazar fora!) */}
+      <path
+        d="M 19.5 7.5 L 200.5 7.5 A 12 12 0 0 0 212.5 19.5 L 212.5 320.5 A 12 12 0 0 0 200.5 332.5 L 19.5 332.5 A 12 12 0 0 0 7.5 320.5 L 7.5 19.5 A 12 12 0 0 0 19.5 7.5 Z"
         fill="none"
         stroke={
           hovered
             ? elementColor
             : isSilver
-              ? 'rgba(226, 232, 240, 0.56)'
-              : 'rgba(247, 223, 150, 0.56)'
+              ? 'rgba(226, 232, 240, 0.58)'
+              : 'rgba(247, 223, 150, 0.6)'
         }
-        strokeWidth="1.2"
-        strokeOpacity={hovered ? 0.92 : 0.72}
+        strokeWidth={hovered ? 1.5 : 1.1}
+        strokeOpacity={hovered ? 0.95 : 0.72}
         vectorEffect="non-scaling-stroke"
       />
 
-      {/* Ornamentos nos 4 cantos curvados */}
+      {/* 5. Cravos/Gemas metálicas 3D nos 4 cantos côncavos */}
       {[
         [15, 15],
         [205, 15],
         [15, 325],
         [205, 325]
       ].map(([cx, cy], idx) => (
-        <circle
-          key={idx}
-          cx={cx}
-          cy={cy}
-          r="2.6"
-          fill={isSilver ? '#f8fafc' : '#fff3c4'}
-          stroke={isSilver ? '#475569' : '#8a5e16'}
-          strokeWidth="0.9"
-        />
+        <g key={idx}>
+          <circle
+            cx={cx}
+            cy={cy}
+            r="3.8"
+            fill={isSilver ? '#1e293b' : '#452806'}
+            fillOpacity="0.85"
+          />
+          <circle
+            cx={cx}
+            cy={cy}
+            r="2.6"
+            fill={hovered ? elementColor : isSilver ? '#f8fafc' : '#fff3c4'}
+            stroke={isSilver ? '#475569' : '#8a5e16'}
+            strokeWidth="0.9"
+          />
+          <circle cx={cx - 0.7} cy={cy - 0.7} r="0.85" fill="#ffffff" fillOpacity="0.9" />
+        </g>
       ))}
 
-      {/* Losango central no topo e na base */}
+      {/* 6. Losangos facetados 3D no topo e na base */}
       <polygon
-        points="110,1 116,5 110,9 104,5"
+        points="110,0.5 117.5,5 110,9.5 102.5,5"
         fill={isSilver ? '#f8fafc' : '#fff3c4'}
-        stroke={isSilver ? '#475569' : '#8a5e16'}
-        strokeWidth="0.8"
+        stroke={isSilver ? '#334155' : '#6b440d'}
+        strokeWidth="1"
       />
       <polygon
-        points="110,331 116,335 110,339 104,335"
+        points="110,1.5 114,5 110,5 106,5"
+        fill="#ffffff"
+        fillOpacity="0.85"
+      />
+      <polygon
+        points="110,330.5 117.5,335 110,339.5 102.5,335"
         fill={isSilver ? '#f8fafc' : '#fff3c4'}
-        stroke={isSilver ? '#475569' : '#8a5e16'}
-        strokeWidth="0.8"
+        stroke={isSilver ? '#334155' : '#6b440d'}
+        strokeWidth="1"
+      />
+      <polygon
+        points="110,331.5 114,335 110,335 106,335"
+        fill="#ffffff"
+        fillOpacity="0.85"
       />
     </svg>
   );
+}
+
+function getCardAnimLevel(rarity: 4 | 5, tier: string): 0 | 1 | 2 | 3 | 4 {
+  const isSS = tier === 'SS' || tier === 'S+';
+  const isHigh = tier === 'S' || tier === 'A+';
+  const isMid = tier === 'A' || tier === 'B';
+  if (rarity === 5) {
+    if (isSS) return 4; // 5★ SS: espetáculo máximo (Aura + Cutscene + TCG + Foil + Borda Épica)
+    if (isHigh) return 3; // 5★ S/A+: Aura + Cutscene + TCG + Flash
+    if (isMid) return 2; // 5★ A/B: TCG/Foil suave sem aura pesada
+    return 1; // 5★ C/—: apenas zoom/brilho sutil
+  }
+  // Personagem 4★ (Prata)
+  if (isSS) return 3; // 4★ SS: Aura prata + TCG + Flash
+  if (isHigh) return 2; // 4★ S/A+: TCG/Foil prata suave
+  if (isMid) return 1; // 4★ A/B: apenas leve respiração
+  return 0; // 4★ C/—: ZERO animação (simples/estático)
 }
 
 export function ShowcaseView({
@@ -188,12 +269,20 @@ export function ShowcaseView({
   const [imgZoomOpen, setImgZoomOpen] = useState(false);
   const [elementFilter, setElementFilter] = useState<ElementType | 'ALL'>('ALL');
   const [rarityFilter, setRarityFilter] = useState<'ALL' | 5 | 4>('ALL');
+  const [cardAnimMode, setCardAnimMode] = useState<'tcg' | 'motion'>('tcg');
   const [hoveredCharId, setHoveredCharId] = useState<string | null>(null);
   const [cutsceneDoneForId, setCutsceneDoneForId] = useState<string | null>(null);
-  const [galleryReady, setGalleryReady] = useState(false);
+  const [galleryReady, setGalleryReady] = useState(true);
   const [burstUrls, setBurstUrls] = useState<Record<string, string | null>>({});
   const [burstFailed, setBurstFailed] = useState<Record<string, boolean>>({});
   const hoverDelayRef = useRef<number | null>(null);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{ active: boolean; startX: number; scrollLeft: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    scrollLeft: 0,
+    moved: false
+  });
 
   const cancelHoverDelay = () => {
     if (hoverDelayRef.current !== null) {
@@ -215,7 +304,7 @@ export function ShowcaseView({
     setCutsceneDoneForId(null);
     const timer = window.setTimeout(() => {
       setCutsceneDoneForId(hoveredCharId);
-    }, 2800);
+    }, 3200);
     return () => window.clearTimeout(timer);
   }, [hoveredCharId]);
 
@@ -230,9 +319,7 @@ export function ShowcaseView({
       onHoverChar?.(null);
       return;
     }
-    setGalleryReady(false);
-    const t = window.setTimeout(() => setGalleryReady(true), 160);
-    return () => window.clearTimeout(t);
+    setGalleryReady(true);
   }, [mode, characters.length, onHoverChar]);
 
   const evalById = useMemo(() => {
@@ -301,6 +388,28 @@ export function ShowcaseView({
 
           <div className="flex flex-wrap items-center gap-1.5">
             <div className="mr-1 flex rounded-full border border-white/15 bg-black/30 p-0.5 text-[11px]">
+              {(
+                [
+                  { key: 'tcg', label: 'TCG' },
+                  { key: 'motion', label: 'Motion' }
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => setCardAnimMode(m.key)}
+                  className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
+                    cardAnimMode === m.key
+                      ? 'bg-[#F3EFE7] text-[#050811]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mr-1 flex rounded-full border border-white/15 bg-black/30 p-0.5 text-[11px]">
               {(['ALL', 5, 4] as const).map((r) => (
                 <button
                   key={String(r)}
@@ -363,6 +472,7 @@ export function ShowcaseView({
             {filtered.map((ch) => {
               const el = ELEMENT_THEME[ch.element];
               const evalData = evalById.get(ch.id) || evaluateBuild(ch);
+              const animLevel = getCardAnimLevel(ch.rarity, evalData.tier);
               const customPhoto = theme.customPhotos[ch.id];
               const cardImage = customPhoto?.url || ch.splashUrl;
               const isHovered = hoveredCharId === ch.id;
@@ -372,13 +482,14 @@ export function ShowcaseView({
               const cutKey = `cutscene:${ch.id}`;
               const tcgKey = `tcg:${ch.id}`;
               const cutsceneUrl =
-                ch.rarity === 5
+                ch.rarity === 5 && animLevel >= 3
                   ? theme.customUltimates?.[ch.id] || burstUrls[cutKey] || null
                   : null;
-              const tcgUrl = burstUrls[tcgKey] || null;
+              const tcgUrl = animLevel >= 2 ? burstUrls[tcgKey] || null : null;
 
               const playingCutsceneOnce =
                 isHovered &&
+                animLevel >= 3 &&
                 ch.rarity === 5 &&
                 cutsceneDoneForId !== ch.id &&
                 Boolean(cutsceneUrl) &&
@@ -387,7 +498,11 @@ export function ShowcaseView({
               const activeMediaKey = playingCutsceneOnce ? cutKey : tcgKey;
               const ultimateUrl = playingCutsceneOnce ? cutsceneUrl : tcgUrl;
               const showUltimateVideo =
-                isHovered && Boolean(ultimateUrl) && !burstFailed[activeMediaKey];
+                cardAnimMode === 'tcg' &&
+                isHovered &&
+                animLevel >= 2 &&
+                Boolean(ultimateUrl) &&
+                !burstFailed[activeMediaKey];
               const isVideoFile =
                 Boolean(ultimateUrl) && /\.(mp4|webm)(\?|$)|^data:video\//i.test(ultimateUrl || '');
 
@@ -396,17 +511,27 @@ export function ShowcaseView({
                   ? ch.weapon.name
                   : `${ch.element} · ${ch.rarity}★`;
 
+              const isSS = evalData.tier === 'SS' || evalData.tier === 'S+';
+              const auraTierClass =
+                ch.rarity === 5
+                  ? isSS
+                    ? 'nx-aura-5-ss'
+                    : 'nx-aura-5'
+                  : isSS
+                    ? 'nx-aura-4-ss'
+                    : 'nx-aura-4';
+
               return (
                 <div
                   key={ch.id}
                   data-element={ch.element}
-                  className="nx-gold-card-wrap group"
+                  className={`nx-gold-card-wrap group ${auraTierClass}`}
                   onMouseEnter={() => {
-                    // Debounce de 220ms no PC: evita carregar/disparar cartas ao subir e descer a página rápido!
+                    // Debounce de 420ms no PC: ao subir/descer rápido, nunca dispara nem troca o cenário!
                     cancelHoverDelay();
                     hoverDelayRef.current = window.setTimeout(() => {
                       handleCardHover(ch);
-                    }, 220);
+                    }, 420);
                   }}
                   onMouseLeave={() => {
                     cancelHoverDelay();
@@ -414,8 +539,23 @@ export function ShowcaseView({
                     onHoverChar?.(null);
                   }}
                 >
-                  {/* Aura Elemental GPU WebGL SDF Côncava + Vetores Orgânicos (zero quadrado!) */}
-                  {isHovered && <CardElementAura element={ch.element} />}
+                  {/* Aura Elemental GPU WebGL calibrada por Raridade × Tier (4★ → 4★ SS → 5★ → 5★ SS Mítico!) */}
+                  {isHovered && (
+                    <CardElementAura
+                      element={ch.element}
+                      power={
+                        ch.rarity === 5
+                          ? isSS
+                            ? 4
+                            : evalData.tier === 'S' || evalData.tier === 'A+'
+                              ? 3
+                              : 2
+                          : isSS
+                            ? 2
+                            : 1
+                      }
+                    />
+                  )}
 
                   <button
                     type="button"
@@ -423,8 +563,6 @@ export function ShowcaseView({
                     data-rarity={ch.rarity}
                     onClick={() => {
                       cancelHoverDelay();
-                      // Mobile & PC: 1º clique/toque quando não está animando ativa toda a animação (Cutscene → TCG);
-                      // 2º clique/toque (ou clique quando já está animando no hover) abre a Ficha!
                       if (hoveredCharId !== ch.id) {
                         handleCardHover(ch);
                         return;
@@ -436,7 +574,7 @@ export function ShowcaseView({
                     }}
                     className="nx-concave-card relative flex w-full flex-col overflow-hidden text-center"
                   >
-                    {/* Moldura Metálica Côncava: Dourada 5★ / Prata 4★ */}
+                    {/* Moldura Metálica 3D: Dourada 5★ / Prata 4★ */}
                     <ConcaveRarityFrame
                       hovered={isHovered}
                       elementColor={el.color}
@@ -444,8 +582,8 @@ export function ShowcaseView({
                       idSuffix={safeId}
                     />
 
-                    {/* Flash único de transição (esq -> dir): 1x nos 4★ (Foto -> TCG) e 2x nos 5★ (Foto -> Cutscene -> TCG) */}
-                    {isHovered && (
+                    {/* Flash único de transição no hover */}
+                    {isHovered && animLevel >= 2 && (
                       <div
                         key={
                           ch.rarity === 5
@@ -458,24 +596,31 @@ export function ShowcaseView({
                       />
                     )}
 
-                    <div className="nx-img-skeleton relative aspect-[3/4.3] w-full overflow-hidden">
+                    <div className="relative aspect-[3/4.3] w-full overflow-hidden">
                       <div
                         className="pointer-events-none absolute inset-0 transition-opacity duration-200"
                         style={{
-                          opacity: isHovered ? 0.92 : 0.36,
+                          opacity:
+                            isHovered && animLevel >= 1
+                              ? animLevel >= 3
+                                ? 0.92
+                                : 0.62
+                              : 0.32,
                           background: `radial-gradient(circle at 50% 30%, ${el.glow}, transparent 75%)`
                         }}
                       />
 
-                      {/* Arte base com enquadramento portrait limpo (cabeça e tronco centralizados) */}
+                      {/* Arte base com loading="eager" para NUNCA ficar recarregando ao subir e descer rápido! */}
                       <img
                         src={cardImage}
                         alt={ch.name}
-                        loading="lazy"
+                        loading="eager"
                         decoding="async"
                         className={`h-full w-full object-cover object-[50%_15%] transition duration-300 ${
-                          isHovered && !showUltimateVideo
-                            ? 'nx-tcg-breathe brightness-110'
+                          isHovered && animLevel >= 1 && !showUltimateVideo
+                            ? animLevel >= 2
+                              ? 'nx-tcg-breathe brightness-110'
+                              : 'scale-[1.06] brightness-105'
                             : 'scale-[1.03]'
                         }`}
                         onError={(e) => {
@@ -483,8 +628,8 @@ export function ShowcaseView({
                         }}
                       />
 
-                      {/* Fallback TCG Holográfico 2.0: brilho prismático local sempre ativo no hover quando não há vídeo/GIF */}
-                      {isHovered && !(showUltimateVideo && ultimateUrl) && (
+                      {/* Fallback TCG Holográfico 2.0: apenas para animLevel >= 2 (Tier médio/alto/épico) */}
+                      {isHovered && animLevel >= 2 && !(showUltimateVideo && ultimateUrl) && (
                         <div className="nx-tcg-holo-foil" />
                       )}
 
@@ -513,8 +658,8 @@ export function ShowcaseView({
                               }
                               className={`h-full w-full ${
                                 playingCutsceneOnce
-                                  ? 'object-cover object-center'
-                                  : 'object-cover object-[50%_12%] scale-[1.02]'
+                                  ? 'scale-[1.22] object-cover object-center'
+                                  : 'scale-[1.03] object-cover object-[50%_12%]'
                               }`}
                               onError={() =>
                                 setBurstFailed((prev) => ({ ...prev, [activeMediaKey]: true }))
@@ -532,21 +677,21 @@ export function ShowcaseView({
                         }`}
                       />
 
-                      {/* Badges topo (Prata nos 4★ / Dourado nos 5★) */}
+                      {/* Badges topo com folga confortável da moldura (sem grudar nos cantos!) */}
                       <span
-                        className={`nx-keep-dark-text absolute right-3.5 top-3.5 z-10 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold shadow ${
+                        className={`nx-keep-dark-text absolute right-4 top-4 z-10 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold shadow ${
                           isSilver
-                            ? 'border-slate-300/70 bg-gradient-to-b from-slate-400/40 to-slate-950/85 text-slate-100'
-                            : 'border-amber-300/65 bg-gradient-to-b from-amber-500/35 to-black/80 text-amber-100'
+                            ? 'border-slate-300/70 bg-gradient-to-b from-slate-400/40 to-slate-950/90 text-slate-100'
+                            : 'border-amber-300/65 bg-gradient-to-b from-amber-500/35 to-black/85 text-amber-100'
                         }`}
                       >
                         C{ch.constellation}
                       </span>
                       <span
-                        className={`nx-keep-dark-text absolute left-3.5 top-3.5 z-10 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                        className={`nx-keep-dark-text absolute left-4 top-4 z-10 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
                           isSilver
-                            ? 'border-slate-300/45 bg-slate-950/80 text-slate-100'
-                            : 'border-amber-200/40 bg-black/75 text-amber-50'
+                            ? 'border-slate-300/45 bg-slate-950/85 text-slate-100'
+                            : 'border-amber-200/40 bg-black/80 text-amber-50'
                         }`}
                       >
                         Nv.{ch.level}
@@ -628,14 +773,30 @@ export function ShowcaseView({
                             ? `${ch.stats.critRate}/${ch.stats.critDmg}`
                             : `${ch.element} · R${ch.weapon.refinement}`}
                         </span>
-                        <span
-                          className="nx-plate-score shrink-0 font-bold"
-                          style={{ color: evalData.idealScore > 0 ? evalData.tierColor : undefined }}
-                        >
-                          {evalData.idealScore > 0
-                            ? `${evalData.tier} · ${evalData.idealScore}%`
-                            : `Nv.${ch.level}`}
-                        </span>
+                        {evalData.idealScore > 0 ? (
+                          <span
+                            className={`relative inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-extrabold leading-none ${
+                              evalData.tier === 'SS' || evalData.tier === 'S+'
+                                ? 'nx-seal-ss bg-amber-400/20 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.45)]'
+                                : evalData.tier === 'S'
+                                  ? 'nx-seal-s bg-amber-500/15 text-amber-200'
+                                  : evalData.tier === 'A+'
+                                    ? 'nx-seal-aplus bg-purple-500/15 text-purple-200'
+                                    : evalData.tier === 'A'
+                                      ? 'nx-seal-a bg-emerald-500/15 text-emerald-200'
+                                      : evalData.tier === 'B'
+                                        ? 'nx-seal-b bg-orange-500/15 text-orange-200'
+                                        : 'nx-seal-c bg-slate-500/15 text-slate-200'
+                            }`}
+                          >
+                            <span>{evalData.tier}</span>
+                            <span className="opacity-85">{evalData.idealScore}%</span>
+                          </span>
+                        ) : (
+                          <span className="nx-plate-score shrink-0 font-bold text-slate-300">
+                            Nv.{ch.level}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -701,9 +862,41 @@ export function ShowcaseView({
         </button>
       </div>
 
-      {/* Faixa rápida de troca */}
+      {/* Faixa rápida de troca — arrastável com o mouse no PC e com o dedo no mobile! */}
       <div className="relative">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 pr-10">
+        <div
+          ref={stripRef}
+          onMouseDown={(e) => {
+            const el = stripRef.current;
+            if (!el) return;
+            dragStateRef.current = {
+              active: true,
+              startX: e.pageX - el.offsetLeft,
+              scrollLeft: el.scrollLeft,
+              moved: false
+            };
+          }}
+          onMouseMove={(e) => {
+            const el = stripRef.current;
+            if (!el || !dragStateRef.current.active) return;
+            const x = e.pageX - el.offsetLeft;
+            const walk = x - dragStateRef.current.startX;
+            if (Math.abs(walk) > 5) dragStateRef.current.moved = true;
+            el.scrollLeft = dragStateRef.current.scrollLeft - walk;
+          }}
+          onMouseUp={() => {
+            dragStateRef.current.active = false;
+          }}
+          onMouseLeave={() => {
+            dragStateRef.current.active = false;
+          }}
+          onWheel={(e) => {
+            const el = stripRef.current;
+            if (!el || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+            el.scrollLeft += e.deltaY;
+          }}
+          className="flex cursor-grab select-none items-center gap-2 overflow-x-auto pb-1 pr-10 active:cursor-grabbing"
+        >
           {characters.map((ch) => {
             const active = ch.id === activeChar.id;
             const chEl = ELEMENT_THEME[ch.element];
@@ -712,7 +905,11 @@ export function ShowcaseView({
                 key={ch.id}
                 type="button"
                 data-element={ch.element}
-                onClick={() => onSelectChar(ch.id)}
+                onClick={() => {
+                  if (dragStateRef.current.moved) return;
+                  playChime('element');
+                  onSelectChar(ch.id);
+                }}
                 className={`nexus-glass-soft flex shrink-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition ${
                   active
                     ? 'nx-el-frame border-transparent bg-white/10'

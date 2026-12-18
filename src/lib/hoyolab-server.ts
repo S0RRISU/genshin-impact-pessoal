@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { enkaAsset } from '@/lib/assets';
+import charactersStore from '@/lib/enka-store/characters.json';
 import yattaAvatars from '@/lib/enka-store/yatta-avatar-pt.json';
 import type {
   ArtifactPiece,
@@ -8,6 +9,12 @@ import type {
   ElementType,
   PlayerProfile
 } from '@/types/nexus';
+
+interface EnkaCharCostumeMeta {
+  Costumes?: Record<string, { icon?: string; art?: string }>;
+}
+
+const enkaChars = charactersStore as unknown as Record<string, EnkaCharCostumeMeta>;
 
 interface YattaAvatarItem {
   id: number;
@@ -482,11 +489,29 @@ export async function fetchHoyolabLiveProfile(
     const idStr = String(av.id);
     const cat = avatarCatalog[idStr];
     const iconBase = cat?.icon || '';
-    const gachaSplash = iconBase
-      ? enkaAsset(iconBase.replace('UI_AvatarIcon_', 'UI_Gacha_AvatarImg_'))
-      : '';
-    const enkaAvatar = iconBase ? enkaAsset(iconBase) : '';
     const detail = detailMap.get(idStr);
+
+    // Detecta skin (costume) equipada no jogo vinda da HoYoLAB e mapeia para arte oficial da skin!
+    const equippedCostume =
+      Array.isArray(av.costumes) && av.costumes.length > 0 ? av.costumes[0] : null;
+    const costumeId = equippedCostume?.id ? String(equippedCostume.id) : '';
+    const costumeMeta =
+      costumeId && enkaChars[idStr]?.Costumes?.[costumeId]
+        ? enkaChars[idStr].Costumes![costumeId]
+        : undefined;
+
+    const gachaSplash = costumeMeta?.art
+      ? enkaAsset(costumeMeta.art)
+      : iconBase
+        ? enkaAsset(iconBase.replace('UI_AvatarIcon_', 'UI_Gacha_AvatarImg_'))
+        : '';
+    const enkaAvatar = costumeMeta?.icon
+      ? enkaAsset(costumeMeta.icon)
+      : equippedCostume?.icon
+        ? String(equippedCostume.icon)
+        : iconBase
+          ? enkaAsset(iconBase)
+          : '';
 
     return {
       id: idStr,
