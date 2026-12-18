@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Calendar, Clock, ExternalLink, Sparkles, X } from 'lucide-react';
+import { Calendar, Clock, ExternalLink, X } from 'lucide-react';
 
 export interface CalendarEventItem {
   id: number;
@@ -73,18 +73,19 @@ export function EventCalendarModal({
 
   const nowSec = Math.floor(Date.now() / 1000);
 
-  const counts = useMemo(
-    () => ({
-      all: events.length,
-      active: events.filter((e) => e.status === 'active').length,
-      upcoming: events.filter((e) => e.status === 'upcoming').length,
-      ended: events.filter((e) => e.status === 'ended').length
-    }),
-    [events]
-  );
+  const counts = useMemo(() => {
+    const withArt = events.filter((e) => Boolean(e.imageUrl));
+    return {
+      all: withArt.length,
+      active: withArt.filter((e) => e.status === 'active').length,
+      upcoming: withArt.filter((e) => e.status === 'upcoming').length,
+      ended: withArt.filter((e) => e.status === 'ended').length
+    };
+  }, [events]);
 
   const filtered = useMemo(() => {
-    const list = filter === 'all' ? events : events.filter((e) => e.status === filter);
+    const withArt = events.filter((e) => Boolean(e.imageUrl));
+    const list = filter === 'all' ? withArt : withArt.filter((e) => e.status === filter);
     return [...list].sort((a, b) => {
       if (a.endTime && b.endTime) return a.endTime - b.endTime;
       if (a.endTime) return -1;
@@ -112,10 +113,10 @@ export function EventCalendarModal({
           <div>
             <h2 className="flex items-center gap-2 font-display text-base font-extrabold text-white sm:text-lg">
               <Calendar className="h-5 w-5 text-amber-300" />
-              Calendário de Eventos &amp; Resets {version ? `· v${version}` : ''}
+              Calendário {version ? `· v${version}` : ''}
             </h2>
             <p className="text-xs text-slate-400">
-              Acompanhe início, término, barra de tempo e resets mensais (Abismo, Teatro e Loja).
+              Datas, tempo restante e resets mensais.
             </p>
           </div>
           <button
@@ -176,16 +177,12 @@ export function EventCalendarModal({
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      {ev.imageUrl ? (
+                      {ev.imageUrl && (
                         <img
                           src={ev.imageUrl}
                           alt={ev.name}
                           className="h-12 w-16 shrink-0 rounded-lg bg-black/40 object-cover"
                         />
-                      ) : (
-                        <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-500/25 to-sky-500/20 text-amber-300">
-                          <Sparkles className="h-5 w-5" />
-                        </div>
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">

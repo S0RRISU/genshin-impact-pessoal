@@ -54,6 +54,68 @@ function parseEpoch(raw: unknown): number {
   return 0;
 }
 
+const EVENT_PT_TRANSLATIONS: Array<{ match: RegExp; name: string; desc?: string }> = [
+  {
+    match: /a study in divergence/i,
+    name: 'Um Estudo em Divergência',
+    desc: 'Evento de desafios e recompensas em Gemas Essenciais.'
+  },
+  {
+    match: /the forge realm'?s temper/i,
+    name: 'Têmpera do Reino da Forja',
+    desc: 'Desafios do Chamado Sagrado dos Sete.'
+  },
+  {
+    match: /strategic planning/i,
+    name: 'Planejamento Estratégico',
+    desc: 'Evento tático com desafios e recompensas.'
+  },
+  {
+    match: /the wind'?s refrain.*flower'?s name/i,
+    name: 'Refrão do Vento, Nome da Flor',
+    desc: 'Evento principal da versão com história e recompensas.'
+  },
+  {
+    match: /stygian onslaught/i,
+    name: 'Investida Estígia',
+    desc: 'Desafio de combate de alta dificuldade.'
+  },
+  {
+    match: /overflowing favor/i,
+    name: 'Favor Transbordante',
+    desc: 'Recompensas em dobro em domínios e linhas ley.'
+  },
+  {
+    match: /heated battle mode/i,
+    name: 'Modo de Batalha Intensa',
+    desc: 'Modo especial do Chamado Sagrado dos Sete.'
+  },
+  {
+    match: /ley line overflow/i,
+    name: 'Transbordamento das Linhas Ley',
+    desc: 'Recompensas em dobro nas Flores da Riqueza e Revelação.'
+  },
+  {
+    match: /overflowing mastery/i,
+    name: 'Maestria Transbordante',
+    desc: 'Recompensas em dobro em domínios de talentos.'
+  },
+  {
+    match: /overflowing abundance/i,
+    name: 'Abundância Transbordante',
+    desc: 'Recompensas em dobro em domínios de armas.'
+  }
+];
+
+function translateEvent(name: string, desc?: string): { name: string; desc?: string } {
+  for (const rule of EVENT_PT_TRANSLATIONS) {
+    if (rule.match.test(name)) {
+      return { name: rule.name, desc: rule.desc || desc };
+    }
+  }
+  return { name, desc };
+}
+
 function buildMonthlyResets(nowSec: number): LiveEventItem[] {
   const now = new Date(nowSec * 1000);
   const y = now.getUTCFullYear();
@@ -161,27 +223,31 @@ export async function GET() {
       }));
 
     const rawEvents = Array.isArray(data.events) ? data.events : [];
-    const parsedEvents: LiveEventItem[] = rawEvents.map((e, idx) => {
-      const startTime = parseEpoch(e.start_time || e.startTime || e.start);
-      const endTime = parseEpoch(e.end_time || e.endTime || e.end);
-      let status: LiveEventItem['status'] = 'active';
-      if (endTime > 0 && endTime < nowSec) {
-        status = 'ended';
-      } else if (startTime > 0 && startTime > nowSec) {
-        status = 'upcoming';
-      }
-      return {
-        id: Number(e.id || idx + 1),
-        name: String(e.name || 'Evento'),
-        description: e.description ? String(e.description) : undefined,
-        imageUrl: e.image_url ? String(e.image_url) : undefined,
-        link: e.link ? String(e.link) : undefined,
-        startTime,
-        endTime,
-        status,
-        kind: 'event'
-      };
-    });
+    const parsedEvents: LiveEventItem[] = rawEvents
+      .filter((e) => Boolean(e.image_url))
+      .map((e, idx) => {
+        const startTime = parseEpoch(e.start_time || e.startTime || e.start);
+        const endTime = parseEpoch(e.end_time || e.endTime || e.end);
+        let status: LiveEventItem['status'] = 'active';
+        if (endTime > 0 && endTime < nowSec) {
+          status = 'ended';
+        } else if (startTime > 0 && startTime > nowSec) {
+          status = 'upcoming';
+        }
+        const rawName = String(e.name || 'Evento');
+        const pt = translateEvent(rawName, e.description ? String(e.description) : undefined);
+        return {
+          id: Number(e.id || idx + 1),
+          name: pt.name,
+          description: pt.desc,
+          imageUrl: String(e.image_url),
+          link: e.link ? String(e.link) : undefined,
+          startTime,
+          endTime,
+          status,
+          kind: 'event'
+        };
+      });
 
     // Inclui também os banners ativos no Calendário para o usuário ver início/fim exatos na linha do tempo!
     const bannerTimelineItems: LiveEventItem[] = activeBanners
@@ -219,11 +285,11 @@ export async function GET() {
       ...buildMonthlyResets(nowSec)
     ];
 
-    const version = activeBanners[0]?.version || '';
+    const cachedVersion = activeBanners[0]?.version || '';
     cachedBanners = {
-      version,
+      version: cachedVersion,
       banners: activeBanners,
-      events: allEvents,
+      events: allEvents.filter((ev) => Boolean(ev.imageUrl)),
       fetchedAt: Date.now()
     };
 

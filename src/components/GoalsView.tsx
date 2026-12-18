@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { CheckCircle2, Flame, Plus, Search, Sparkles, Target, Trash2, Zap } from 'lucide-react';
+import { Check, CheckCircle2, Flame, Plus, Search, Sparkles, Target, Trash2, Zap } from 'lucide-react';
+import { AnimatedRing } from '@/components/AnimatedRing';
 import { AscensionCalculator } from '@/components/AscensionCalculator';
 import { ElementIcon } from '@/components/ElementIcon';
 import { ELEMENT_THEME, enkaAsset } from '@/lib/assets';
@@ -1144,6 +1145,7 @@ export function GoalsView({
           // Calculadora de progresso e Resina estimada 2.0
           const totalNeed = goal.materials.reduce((acc, m) => acc + m.need, 0);
           const totalHave = goal.materials.reduce((acc, m) => acc + Math.min(m.have, m.need), 0);
+          const totalMissing = Math.max(0, totalNeed - totalHave);
           const progressPct = totalNeed > 0 ? Math.round((totalHave / totalNeed) * 100) : 100;
           const estResin = goal.materials.reduce((acc, m) => {
             const rem = Math.max(0, m.need - m.have);
@@ -1155,14 +1157,27 @@ export function GoalsView({
           }, 0);
           const estDays = estResin > 0 ? Math.ceil(estResin / 180) : 0;
 
+          const onTrack =
+            totalMissing === 0 && estWishes === 0
+              ? 'Meta concluída!'
+              : progressPct >= 50 || (owned && hasWeapon)
+                ? 'No caminho certo'
+                : 'Em preparação';
+
           return (
             <article
               key={goal.id}
-              className="nexus-glass flex flex-col justify-between rounded-2xl p-4"
+              className="nexus-celestial-card relative flex flex-col justify-between overflow-hidden rounded-2xl p-5"
             >
-              <div>
-                <div className="mb-3 flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
+              <div
+                className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full opacity-20 blur-3xl"
+                style={{ backgroundColor: el.color }}
+              />
+
+              <div className="relative space-y-3.5">
+                {/* Cabeçalho limpo */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     {(() => {
                       const catAvatar =
                         owned?.avatarUrl ||
@@ -1175,12 +1190,12 @@ export function GoalsView({
                         <img
                           src={catAvatar}
                           alt={goal.characterName}
-                          className="h-11 w-11 shrink-0 rounded-xl border-2 object-cover"
+                          className="h-12 w-12 shrink-0 rounded-2xl border-2 object-cover"
                           style={{ borderColor: el.color }}
                         />
                       ) : (
                         <div
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-sm font-bold"
+                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border text-base font-bold"
                           style={{
                             borderColor: el.color,
                             backgroundColor: el.glow,
@@ -1191,9 +1206,9 @@ export function GoalsView({
                         </div>
                       );
                     })()}
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-base font-bold text-white">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="truncate font-display text-base font-extrabold text-white">
                           {goal.characterName}
                         </h3>
                         <span
@@ -1201,164 +1216,136 @@ export function GoalsView({
                         >
                           {goal.element}
                         </span>
-                        {goal.isUpcoming && (
-                          <span className="flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-                            <Sparkles className="h-3 w-3" />
-                            Próximo Banner
-                          </span>
-                        )}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            totalMissing === 0 && estWishes === 0
+                              ? 'border border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                              : 'border border-amber-300/30 bg-amber-400/10 text-amber-200'
+                          }`}
+                        >
+                          {onTrack}
+                        </span>
                       </div>
-                      <p className="text-xs text-slate-400">{goal.notes}</p>
+                      <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                        {owned ? `Na conta (C${owned.constellation})` : 'Ainda não obtido'}
+                        {goal.notes ? ` · ${goal.notes}` : ''}
+                      </p>
                     </div>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => onDeleteGoal(goal.id)}
-                    className="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-300"
+                    className="shrink-0 rounded-full border border-white/10 bg-black/35 p-2 text-slate-400 transition hover:border-rose-400/40 hover:text-rose-300"
                     title="Remover meta"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
-                {/* Comparativo Atual vs Meta */}
-                <div className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/30 p-3 text-xs">
-                  <div>
-                    <span className="text-slate-400">Estado na Conta</span>
-                    <div className="mt-0.5 font-semibold text-white">
-                      {owned
-                        ? `C${owned.constellation} · ${owned.weapon.name}`
-                        : 'Ainda não obtido'}
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-slate-400">Sua Meta Definida</span>
-                    <div className="mt-0.5 flex items-center gap-1 font-semibold text-sky-300">
-                      <Target className="h-3.5 w-3.5" />
-                      C{goal.targetConstellation}
-                      {goal.wantSignatureWeapon ? ` + ${goal.targetWeapon}` : ''}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Alvos de Talentos + Build (Taxa/Dano/Recarga apenas se já está na conta!) */}
-                <div className="mb-3 flex flex-wrap gap-2 text-[11px]">
-                  {goal.targetTalents && (
-                    <span className="rounded-lg border border-amber-300/30 bg-amber-400/10 px-2.5 py-1 text-amber-200">
-                      Talentos: <strong className="font-mono text-white">{goal.targetTalents.join(' / ')}</strong>
-                    </span>
-                  )}
-                  {!goal.isUpcoming && (
-                    <>
-                      <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-slate-300">
-                        Taxa: <strong className="text-white">{goal.targetCritRate}%</strong>
-                        {owned?.stats && (
-                          <span className="ml-1 text-slate-400">
-                            (atual {owned.stats.critRate}%)
-                          </span>
-                        )}
+                {/* Resumo direto: Meta + Progresso + O que já tem / falta */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/35 p-3.5 backdrop-blur-md">
+                  <div className="flex items-center gap-3">
+                    <AnimatedRing
+                      percent={progressPct}
+                      size={48}
+                      strokeWidth={4}
+                      color={progressPct >= 100 ? '#34d399' : el.color}
+                    >
+                      <span className="font-mono text-[11px] font-extrabold text-white">
+                        {progressPct}%
                       </span>
-                      <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-slate-300">
-                        Dano: <strong className="text-white">{goal.targetCritDmg}%</strong>
-                        {owned?.stats && (
-                          <span className="ml-1 text-slate-400">
-                            (atual {owned.stats.critDmg}%)
-                          </span>
-                        )}
-                      </span>
-                      <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-slate-300">
-                        Recarga: <strong className="text-white">{goal.targetEr}%</strong>
-                        {owned?.stats && (
-                          <span className="ml-1 text-slate-400">
-                            (atual {owned.stats.er}%)
-                          </span>
-                        )}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                {/* Checklist Interativo de Materiais */}
-                <div className="grid grid-cols-2 gap-2">
-                  {goal.materials.map((mat) => {
-                    const complete = mat.have >= mat.need;
-                    return (
-                      <div
-                        key={mat.id}
-                        className={`flex items-center justify-between rounded-xl border px-2.5 py-2 text-xs ${
-                          complete
-                            ? 'border-emerald-400/40 bg-emerald-500/10'
-                            : 'border-white/10 bg-white/5'
-                        }`}
-                      >
-                        <div className="min-w-0 pr-2">
-                          <div className="truncate font-medium text-slate-200">
-                            {mat.name}
-                          </div>
-                          <div
-                            className={`font-mono text-[11px] ${
-                              complete ? 'text-emerald-300' : 'text-amber-200'
-                            }`}
-                          >
-                            {complete && <CheckCircle2 className="mr-1 inline h-3 w-3" />}
-                            {mat.have}/{mat.need}
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 gap-1">
-                          <button
-                            type="button"
-                            onClick={() => onUpdateMaterial(goal.id, mat.id, -5)}
-                            className="h-6 w-6 rounded border border-white/15 bg-black/40 text-xs hover:bg-white/10"
-                          >
-                            -
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onUpdateMaterial(goal.id, mat.id, 5)}
-                            className="h-6 w-6 rounded border border-white/15 bg-black/40 text-xs hover:bg-white/10"
-                          >
-                            +
-                          </button>
-                        </div>
+                    </AnimatedRing>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                        Meta · C{goal.targetConstellation}
+                        {goal.wantSignatureWeapon ? ` + ${goal.targetWeapon}` : ''}
                       </div>
-                    );
-                  })}
+                      <div className="mt-0.5 text-xs font-bold text-white">
+                        Já tem <span className="text-emerald-300">{totalHave}</span> · Falta{' '}
+                        <span className="text-amber-300">{totalMissing}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        Talentos {goal.targetTalents.join('/')}
+                        {estWishes > 0 ? ` · ~${estWishes} tiros` : ' · Tiros OK'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right font-mono text-[11px] font-semibold text-amber-200">
+                    {estResin > 0 ? `~${estResin} Resina (${estDays}d)` : 'Tudo pronto!'}
+                  </div>
                 </div>
-              </div>
 
-              <div className="mt-3 space-y-2 border-t border-white/10 pt-2.5 text-xs">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="flex items-center gap-1.5 text-slate-300">
-                    <Flame className="h-3.5 w-3.5 text-amber-300" />
-                    Progresso de Pré-Farm:{' '}
-                    <strong className="font-mono text-white">{progressPct}%</strong>
-                  </span>
-                  <span className="font-mono text-amber-200">
-                    {estResin > 0
-                      ? `~${estResin.toLocaleString('pt-BR')} Resina (${estDays}d)`
-                      : 'Materiais completos!'}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${progressPct}%`,
-                      background: `linear-gradient(90deg, ${el.color}, #fbbf24)`
-                    }}
-                  />
-                </div>
-                <div className="flex items-center justify-between pt-0.5">
-                  <span className="text-slate-400">
-                    {estWishes === 0
-                      ? 'Meta de constelação e arma já alcançada!'
-                      : `Estimativa de desejos: ~${estWishes} tiros`}
-                  </span>
-                  <span className="font-mono text-sky-300">
-                    Talentos {goal.targetTalents.join('/')}
-                  </span>
-                </div>
+                {/* Checklist Limpo de Materiais (com botão +1 / +5 / Concluir) */}
+                {goal.materials.length > 0 && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {goal.materials.map((mat) => {
+                      const complete = mat.have >= mat.need;
+                      const missing = Math.max(0, mat.need - mat.have);
+                      return (
+                        <div
+                          key={mat.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
+                            complete
+                              ? 'border-emerald-400/35 bg-emerald-500/10'
+                              : 'border-white/10 bg-black/30'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-semibold text-slate-100">
+                              {mat.name}
+                            </div>
+                            <div
+                              className={`font-mono text-[11px] ${
+                                complete ? 'text-emerald-300' : 'text-amber-200'
+                              }`}
+                            >
+                              {complete
+                                ? `Pronto (${mat.need}/${mat.need})`
+                                : `${mat.have}/${mat.need} · falta ${missing}`}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onUpdateMaterial(goal.id, mat.id, -1)}
+                              className="h-6 w-6 rounded-lg border border-white/12 bg-black/40 text-xs text-slate-300 hover:bg-white/10"
+                              title="-1"
+                            >
+                              -
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onUpdateMaterial(goal.id, mat.id, 1)}
+                              className="h-6 w-6 rounded-lg border border-white/12 bg-black/40 text-xs text-white hover:bg-white/10"
+                              title="+1"
+                            >
+                              +
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateMaterial(
+                                  goal.id,
+                                  mat.id,
+                                  complete ? -mat.have : missing
+                                )
+                              }
+                              className={`flex h-6 w-6 items-center justify-center rounded-lg border text-xs transition ${
+                                complete
+                                  ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-300'
+                                  : 'border-white/12 bg-black/40 text-slate-300 hover:border-emerald-400/40 hover:text-emerald-300'
+                              }`}
+                              title={complete ? 'Zerar' : 'Marcar completo'}
+                            >
+                              <Check className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </article>
           );

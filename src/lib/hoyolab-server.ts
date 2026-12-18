@@ -665,3 +665,529 @@ export async function fetchHoyolabLiveProfile(
       : undefined
   };
 }
+
+// ============================================================================
+// CLONE COMPLETO DAS FERRAMENTAS OFICIAIS DA HOYOLAB
+// (Notas em Tempo Real, Check-in Diário, Diário do Viajante, Abismo, Teatro)
+// ============================================================================
+
+export interface HoyolabDetailedNote {
+  currentResin: number;
+  maxResin: number;
+  resinRecoverySeconds: number;
+  currentHomeCoin: number;
+  maxHomeCoin: number;
+  homeCoinRecoverySeconds: number;
+  finishedTaskNum: number;
+  totalTaskNum: number;
+  isExtraTaskRewardReceived: boolean;
+  attendancePoints?: number;
+  remainResinDiscountNum: number;
+  resinDiscountNumLimit: number;
+  transformer: {
+    obtained: boolean;
+    ready: boolean;
+    day: number;
+    hour: number;
+    minute: number;
+    second: number;
+  };
+  expeditions: Array<{
+    avatarSideIcon: string;
+    status: string;
+    remainedTime: number;
+  }>;
+  maxExpeditionNum: number;
+}
+
+export interface HoyolabCheckinData {
+  isSign: boolean;
+  totalSignDay: number;
+  today: string;
+  monthLastDay: boolean;
+  signCntMissed: number;
+  month: number;
+  awards: Array<{
+    day: number;
+    icon: string;
+    name: string;
+    cnt: number;
+  }>;
+}
+
+export interface HoyolabDiaryData {
+  month: number;
+  optionalMonths: number[];
+  nickname: string;
+  dayPrimogems: number;
+  dayMora: number;
+  currentPrimogems: number;
+  currentMora: number;
+  lastPrimogems: number;
+  lastMora: number;
+  primogemsRate: number;
+  moraRate: number;
+  groups: Array<{
+    actionId: number;
+    action: string;
+    num: number;
+    percent: number;
+  }>;
+}
+
+export interface HoyolabAbyssData {
+  scheduleId: number;
+  startTime: number;
+  endTime: number;
+  totalBattleTimes: number;
+  totalWinTimes: number;
+  maxFloor: string;
+  totalStar: number;
+  isUnlock: boolean;
+  revealRank: Array<{ avatarId: number; avatarIcon: string; value: number; rarity: number }>;
+  defeatRank: Array<{ avatarId: number; avatarIcon: string; value: number; rarity: number }>;
+  damageRank: Array<{ avatarId: number; avatarIcon: string; value: number; rarity: number }>;
+  takeDamageRank: Array<{ avatarId: number; avatarIcon: string; value: number; rarity: number }>;
+  normalSkillRank: Array<{ avatarId: number; avatarIcon: string; value: number; rarity: number }>;
+  energySkillRank: Array<{ avatarId: number; avatarIcon: string; value: number; rarity: number }>;
+  floors: Array<{
+    index: number;
+    star: number;
+    maxStar: number;
+    isUnlock: boolean;
+    levels: Array<{
+      index: number;
+      star: number;
+      maxStar: number;
+      battles: Array<{
+        index: number;
+        timestamp: string;
+        avatars: Array<{ id: number; icon: string; level: number; rarity: number }>;
+      }>;
+    }>;
+  }>;
+}
+
+export interface HoyolabTheaterData {
+  hasData: boolean;
+  hasDetailData: boolean;
+  scheduleId: number;
+  startTime: number;
+  endTime: number;
+  difficultyId: number;
+  maxRoundId: number;
+  heraldry: number;
+  getMedalRoundList: number[];
+  coinNum: number;
+  avatarCastNum: number;
+  totalUseTime: number;
+  rounds: Array<{
+    roundId: number;
+    isGetMedal: boolean;
+    finishTime: number;
+    avatars: Array<{ avatarId: number; name: string; image: string; element: string; level: number; rarity: number }>;
+  }>;
+}
+
+const SOL_ACT_ID = 'e202102251931481';
+
+function buildSolHeaders(payload: HoyolabCookiePayload): Record<string, string> {
+  return {
+    ...buildHoyolabHeaders(payload),
+    Origin: 'https://act.hoyolab.com',
+    Referer: 'https://act.hoyolab.com/'
+  };
+}
+
+export async function fetchHoyolabDetailedNote(
+  payload: HoyolabCookiePayload
+): Promise<HoyolabDetailedNote> {
+  const server = getServerRegion(payload.uid);
+  const url = `https://bbs-api-os.hoyolab.com/game_record/genshin/api/dailyNote?role_id=${payload.uid}&server=${server}`;
+  const res = await fetch(url, { headers: buildHoyolabHeaders(payload), cache: 'no-store' });
+  const json = await res.json();
+  if (json.retcode !== 0 || !json.data) {
+    throw new Error(json.message || 'Não foi possível carregar Notas em Tempo Real.');
+  }
+  const d = json.data;
+  const rt = d.transformer?.recovery_time || {};
+  const expeditions = Array.isArray(d.expeditions) ? d.expeditions : [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const attendanceList = Array.isArray(d.daily_task?.attendance_rewards)
+    ? d.daily_task.attendance_rewards
+    : [];
+  const attendancePoints =
+    typeof d.daily_task?.stored_attendance === 'string' || typeof d.daily_task?.stored_attendance === 'number'
+      ? Number(d.daily_task.stored_attendance)
+      : attendanceList.length > 0
+        ? attendanceList.length
+        : undefined;
+
+  return {
+    currentResin: Number(d.current_resin || 0),
+    maxResin: Number(d.max_resin || 200),
+    resinRecoverySeconds: Number(d.resin_recovery_time || 0),
+    currentHomeCoin: Number(d.current_home_coin || 0),
+    maxHomeCoin: Number(d.max_home_coin || 2400),
+    homeCoinRecoverySeconds: Number(d.home_coin_recovery_time || 0),
+    finishedTaskNum: Number(d.finished_task_num || 0),
+    totalTaskNum: Number(d.total_task_num || 4),
+    isExtraTaskRewardReceived: Boolean(d.is_extra_task_reward_received),
+    attendancePoints: Number.isFinite(attendancePoints) ? attendancePoints : undefined,
+    remainResinDiscountNum: Number(d.remain_resin_discount_num || 0),
+    resinDiscountNumLimit: Number(d.resin_discount_num_limit || 3),
+    transformer: {
+      obtained: Boolean(d.transformer?.obtained),
+      ready: Boolean(rt.reached),
+      day: Number(rt.Day || 0),
+      hour: Number(rt.Hour || 0),
+      minute: Number(rt.Minute || 0),
+      second: Number(rt.Second || 0)
+    },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expeditions: expeditions.map((e: any) => ({
+      avatarSideIcon: String(e.avatar_side_icon || ''),
+      status: String(e.status || ''),
+      remainedTime: Number(e.remained_time || 0)
+    })),
+    maxExpeditionNum: Number(d.max_expedition_num || 5)
+  };
+}
+
+export async function fetchHoyolabCheckinData(
+  payload: HoyolabCookiePayload
+): Promise<HoyolabCheckinData> {
+  const headers = buildSolHeaders(payload);
+  const [infoRes, homeRes] = await Promise.all([
+    fetch(`https://sg-hk4e-api.hoyolab.com/event/sol/info?act_id=${SOL_ACT_ID}&lang=pt-pt`, {
+      headers,
+      cache: 'no-store'
+    }),
+    fetch(`https://sg-hk4e-api.hoyolab.com/event/sol/home?act_id=${SOL_ACT_ID}&lang=pt-pt`, {
+      headers,
+      cache: 'no-store'
+    })
+  ]);
+  const infoJson = await infoRes.json();
+  const homeJson = await homeRes.json();
+  if (infoJson.retcode !== 0 || !infoJson.data) {
+    throw new Error(infoJson.message || 'Não foi possível verificar o Check-in Diário.');
+  }
+  const info = infoJson.data;
+  const home = homeJson.data || {};
+  const rawAwards = Array.isArray(home.awards) ? home.awards : [];
+  return {
+    isSign: Boolean(info.is_sign),
+    totalSignDay: Number(info.total_sign_day || 0),
+    today: String(info.today || ''),
+    monthLastDay: Boolean(info.month_last_day),
+    signCntMissed: Number(info.sign_cnt_missed || 0),
+    month: Number(home.month || new Date().getMonth() + 1),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    awards: rawAwards.map((a: any, idx: number) => ({
+      day: idx + 1,
+      icon: String(a.icon || ''),
+      name: String(a.name || ''),
+      cnt: Number(a.cnt || 0)
+    }))
+  };
+}
+
+export async function claimHoyolabDailyCheckin(
+  payload: HoyolabCookiePayload
+): Promise<{ claimed: boolean; alreadySigned?: boolean; message: string; code?: string }> {
+  const headers = buildSolHeaders(payload);
+  const res = await fetch(
+    `https://sg-hk4e-api.hoyolab.com/event/sol/sign?lang=pt-pt`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ act_id: SOL_ACT_ID }),
+      cache: 'no-store'
+    }
+  );
+  const json = await res.json();
+  if (json.retcode === -5003) {
+    return { claimed: false, alreadySigned: true, message: 'Você já fez o check-in hoje!' };
+  }
+  if (json.retcode !== 0) {
+    throw new Error(json.message || 'Não foi possível resgatar o check-in na HoYoLAB.');
+  }
+  if (json.data?.gt_result?.is_risk || json.data?.gt_result?.success === 0) {
+    return {
+      claimed: false,
+      message: 'A HoYoLAB pediu verificação anti-bot (CAPTCHA). Resgate diretamente pelo app/site oficial da HoYoLAB.'
+    };
+  }
+  return {
+    claimed: true,
+    message: 'Check-in diário resgatado com sucesso! As recompensas chegarão no seu correio do jogo.'
+  };
+}
+
+export async function fetchHoyolabTravelerDiary(
+  payload: HoyolabCookiePayload,
+  month = 0
+): Promise<HoyolabDiaryData> {
+  const server = getServerRegion(payload.uid);
+  const url = `https://sg-hk4e-api.hoyolab.com/event/ysledgeros/month_info?month=${month}&uid=${payload.uid}&region=${server}&lang=pt-pt`;
+  const res = await fetch(url, { headers: buildSolHeaders(payload), cache: 'no-store' });
+  const json = await res.json();
+  if (json.retcode !== 0 || !json.data) {
+    throw new Error(json.message || 'Não foi possível carregar o Diário do Viajante.');
+  }
+  const d = json.data;
+  const md = d.month_data || {};
+  const dd = d.day_data || {};
+  const groups = Array.isArray(md.group_by) ? md.group_by : [];
+  return {
+    month: Number(d.data_month || month),
+    optionalMonths: Array.isArray(d.optional_month) ? d.optional_month.map(Number) : [],
+    nickname: String(d.nickname || ''),
+    dayPrimogems: Number(dd.current_primogems || 0),
+    dayMora: Number(dd.current_mora || 0),
+    currentPrimogems: Number(md.current_primogems || 0),
+    currentMora: Number(md.current_mora || 0),
+    lastPrimogems: Number(md.last_primogems || 0),
+    lastMora: Number(md.last_mora || 0),
+    primogemsRate: Number(md.primogems_rate || 0),
+    moraRate: Number(md.mora_rate || 0),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    groups: groups.map((g: any) => ({
+      actionId: Number(g.action_id || 0),
+      action: String(g.action || 'Outros'),
+      num: Number(g.num || 0),
+      percent: Number(g.percent || 0)
+    }))
+  };
+}
+
+export async function fetchHoyolabSpiralAbyss(
+  payload: HoyolabCookiePayload,
+  scheduleType: 1 | 2 = 1
+): Promise<HoyolabAbyssData> {
+  const server = getServerRegion(payload.uid);
+  const url = `https://bbs-api-os.hoyolab.com/game_record/genshin/api/spiralAbyss?role_id=${payload.uid}&server=${server}&schedule_type=${scheduleType}`;
+  const res = await fetch(url, { headers: buildHoyolabHeaders(payload), cache: 'no-store' });
+  const json = await res.json();
+  if (json.retcode !== 0 || !json.data) {
+    throw new Error(json.message || 'Não foi possível carregar o Abismo Espiral.');
+  }
+  const d = json.data;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mapRank = (arr: any) =>
+    Array.isArray(arr)
+      ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        arr.slice(0, 4).map((r: any) => ({
+          avatarId: Number(r.avatar_id || 0),
+          avatarIcon: String(r.avatar_icon || ''),
+          value: Number(r.value || 0),
+          rarity: Number(r.rarity || 5)
+        }))
+      : [];
+
+  return {
+    scheduleId: Number(d.schedule_id || 0),
+    startTime: Number(d.start_time || 0),
+    endTime: Number(d.end_time || 0),
+    totalBattleTimes: Number(d.total_battle_times || 0),
+    totalWinTimes: Number(d.total_win_times || 0),
+    maxFloor: String(d.max_floor || '0-0'),
+    totalStar: Number(d.total_star || 0),
+    isUnlock: Boolean(d.is_unlock),
+    revealRank: mapRank(d.reveal_rank),
+    defeatRank: mapRank(d.defeat_rank),
+    damageRank: mapRank(d.damage_rank),
+    takeDamageRank: mapRank(d.take_damage_rank),
+    normalSkillRank: mapRank(d.normal_skill_rank),
+    energySkillRank: mapRank(d.energy_skill_rank),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    floors: (Array.isArray(d.floors) ? d.floors : []).map((f: any) => ({
+      index: Number(f.index || 0),
+      star: Number(f.star || 0),
+      maxStar: Number(f.max_star || 9),
+      isUnlock: Boolean(f.is_unlock),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      levels: (Array.isArray(f.levels) ? f.levels : []).map((l: any) => ({
+        index: Number(l.index || 0),
+        star: Number(l.star || 0),
+        maxStar: Number(l.max_star || 3),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        battles: (Array.isArray(l.battles) ? l.battles : []).map((b: any) => ({
+          index: Number(b.index || 0),
+          timestamp: String(b.timestamp || ''),
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          avatars: (Array.isArray(b.avatars) ? b.avatars : []).map((a: any) => ({
+            id: Number(a.id || 0),
+            icon: String(a.icon || ''),
+            level: Number(a.level || 1),
+            rarity: Number(a.rarity || 5)
+          }))
+        }))
+      }))
+    }))
+  };
+}
+
+export async function fetchHoyolabTheater(
+  payload: HoyolabCookiePayload
+): Promise<HoyolabTheaterData> {
+  const server = getServerRegion(payload.uid);
+  const url = `https://bbs-api-os.hoyolab.com/game_record/genshin/api/role_combat?role_id=${payload.uid}&server=${server}&need_detail=true`;
+  const res = await fetch(url, { headers: buildHoyolabHeaders(payload), cache: 'no-store' });
+  const json = await res.json();
+  if (json.retcode !== 0 || !json.data) {
+    throw new Error(json.message || 'Não foi possível carregar o Teatro Imaginário.');
+  }
+  const list = Array.isArray(json.data.data) ? json.data.data : [];
+  const current = list[0];
+  if (!current) {
+    return {
+      hasData: false,
+      hasDetailData: false,
+      scheduleId: 0,
+      startTime: 0,
+      endTime: 0,
+      difficultyId: 0,
+      maxRoundId: 0,
+      heraldry: 0,
+      getMedalRoundList: [],
+      coinNum: 0,
+      avatarCastNum: 0,
+      totalUseTime: 0,
+      rounds: []
+    };
+  }
+  const stat = current.stat || {};
+  const roundsRaw = Array.isArray(current.detail?.rounds_data)
+    ? current.detail.rounds_data
+    : [];
+  return {
+    hasData: Boolean(current.has_data),
+    hasDetailData: Boolean(current.has_detail_data),
+    scheduleId: Number(current.schedule?.schedule_id || 0),
+    startTime: Number(current.schedule?.start_time || 0),
+    endTime: Number(current.schedule?.end_time || 0),
+    difficultyId: Number(stat.difficulty_id || 0),
+    maxRoundId: Number(stat.max_round_id || 0),
+    heraldry: Number(stat.heraldry || 0),
+    getMedalRoundList: Array.isArray(stat.get_medal_round_list)
+      ? stat.get_medal_round_list.map(Number)
+      : [],
+    coinNum: Number(stat.coin_num || 0),
+    avatarCastNum: Number(stat.avatar_cast_num || 0),
+    totalUseTime: Number(stat.total_use_time || 0),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    rounds: roundsRaw.map((r: any) => ({
+      roundId: Number(r.round_id || 0),
+      isGetMedal: Boolean(r.is_get_medal),
+      finishTime: Number(r.finish_time || 0),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      avatars: (Array.isArray(r.avatars) ? r.avatars : []).map((a: any) => ({
+        avatarId: Number(a.avatar_id || 0),
+        name: String(a.name || ''),
+        image: String(a.image || ''),
+        element: String(a.element || ''),
+        level: Number(a.level || 1),
+        rarity: Number(a.rarity || 5)
+      }))
+    }))
+  };
+}
+
+export interface HoyolabStygianChallenge {
+  name: string;
+  second: number;
+  monsterName?: string;
+  monsterIcon?: string;
+  monsterLevel?: number;
+  teams: Array<{
+    avatarId: number;
+    name: string;
+    element: string;
+    image: string;
+    level: number;
+    rarity: number;
+  }>;
+  bestAvatar?: {
+    avatarId: number;
+    name: string;
+    image: string;
+    value: string;
+  };
+}
+
+export interface HoyolabStygianData {
+  isUnlock: boolean;
+  hasData: boolean;
+  scheduleName: string;
+  startTime: number;
+  endTime: number;
+  difficulty: number;
+  second: number;
+  single: HoyolabStygianChallenge[];
+}
+
+export async function fetchHoyolabHardChallenge(
+  payload: HoyolabCookiePayload
+): Promise<HoyolabStygianData> {
+  const server = getServerRegion(payload.uid);
+  const url = `https://bbs-api-os.hoyolab.com/game_record/genshin/api/hard_challenge?role_id=${payload.uid}&server=${server}&need_detail=true`;
+  const res = await fetch(url, { headers: buildHoyolabHeaders(payload), cache: 'no-store' });
+  const json = await res.json();
+  if (json.retcode !== 0 || !json.data) {
+    throw new Error(json.message || 'Não foi possível carregar o Confronto.');
+  }
+
+  const list = Array.isArray(json.data.data) ? json.data.data : [];
+  const current = list[0] || json.data;
+  const schedule = current?.schedule || json.data?.schedule || json.data?.season || {};
+  const singleBest = current?.single?.best || current?.best || {};
+  const rawChallenges = Array.isArray(current?.single?.challenge)
+    ? current.single.challenge
+    : Array.isArray(current?.single_player)
+      ? current.single_player
+      : [];
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mapChallenge = (c: any): HoyolabStygianChallenge => {
+    const rawTeams = Array.isArray(c?.teams) ? c.teams : [];
+    const monster = c?.monster || {};
+    const bestRaw = Array.isArray(c?.best_avatar) ? c.best_avatar[0] : c?.best_character;
+    return {
+      name: String(c?.name || monster?.name || 'Desafio'),
+      second: Number(c?.second || 0),
+      monsterName: monster?.name ? String(monster.name) : undefined,
+      monsterIcon: monster?.icon ? String(monster.icon) : undefined,
+      monsterLevel: monster?.level ? Number(monster.level) : undefined,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      teams: rawTeams.map((a: any) => ({
+        avatarId: Number(a?.avatar_id || a?.id || 0),
+        name: String(a?.name || ''),
+        element: String(a?.element || ''),
+        image: String(a?.image || a?.icon || ''),
+        level: Number(a?.level || 1),
+        rarity: Number(a?.rarity || 5)
+      })),
+      bestAvatar: bestRaw
+        ? {
+            avatarId: Number(bestRaw?.avatar_id || bestRaw?.id || 0),
+            name: String(bestRaw?.name || ''),
+            image: String(bestRaw?.image || bestRaw?.icon || ''),
+            value: String(bestRaw?.dps || bestRaw?.value || '')
+          }
+        : undefined
+    };
+  };
+
+  return {
+    isUnlock: Boolean(json.data?.is_unlock ?? true),
+    hasData: Boolean(current?.single?.has_data ?? current?.has_data ?? rawChallenges.length > 0),
+    scheduleName: String(schedule?.name || 'Temporada Atual'),
+    startTime: Number(schedule?.start_time || 0),
+    endTime: Number(schedule?.end_time || 0),
+    difficulty: Number(singleBest?.difficulty || current?.difficulty || 0),
+    second: Number(singleBest?.second || current?.second || 0),
+    single: rawChallenges.map(mapChallenge)
+  };
+}

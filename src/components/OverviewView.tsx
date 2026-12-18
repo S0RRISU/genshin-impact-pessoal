@@ -23,6 +23,8 @@ import {
 import { AnimatedRing } from '@/components/AnimatedRing';
 import { ElementIcon } from '@/components/ElementIcon';
 import { EventCalendarModal, type CalendarEventItem } from '@/components/EventCalendarModal';
+import { HomeLiveStatus } from '@/components/HomeLiveStatus';
+import type { HoyolabDetailedNote } from '@/lib/hoyolab-server';
 import {
   ELEMENT_THEME,
   getOfficialNationInsignia,
@@ -53,6 +55,8 @@ interface OverviewViewProps {
   guaranteed: Record<WishBanner, boolean>;
   resin: number | null;
   sections: HomeSectionsConfig;
+  redeemedCodes?: Record<string, boolean>;
+  onToggleRedeemedCode?: (code: string) => void;
   onOpenCharacterDetail: (charId: string) => void;
   onOpenLibraryCharacter: (charName: string) => void;
   onOpenLibraryWeapon: (weaponName: string) => void;
@@ -92,6 +96,8 @@ export function OverviewView({
   guaranteed,
   resin,
   sections,
+  redeemedCodes: cloudRedeemedCodes,
+  onToggleRedeemedCode,
   onOpenCharacterDetail,
   onOpenLibraryCharacter,
   onOpenLibraryWeapon,
@@ -132,19 +138,25 @@ export function OverviewView({
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarEventId, setCalendarEventId] = useState<number | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
-  const [redeemedCodes, setRedeemedCodes] = useState<Record<string, boolean>>({});
+  const [localRedeemedCodes, setLocalRedeemedCodes] = useState<Record<string, boolean>>({});
+  const redeemedCodes = cloudRedeemedCodes ?? localRedeemedCodes;
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem('teyvat_nexus_redeemed_codes');
-      if (saved) setRedeemedCodes(JSON.parse(saved) as Record<string, boolean>);
+      if (saved) setLocalRedeemedCodes(JSON.parse(saved) as Record<string, boolean>);
     } catch {
       // ignora erro de localStorage
     }
   }, []);
 
   const markCodeRedeemed = (code: string) => {
-    setRedeemedCodes((prev) => {
+    if (redeemedCodes[code]) return;
+    if (onToggleRedeemedCode) {
+      onToggleRedeemedCode(code);
+      return;
+    }
+    setLocalRedeemedCodes((prev) => {
       if (prev[code]) return prev;
       const next = { ...prev, [code]: true };
       try {
@@ -157,7 +169,11 @@ export function OverviewView({
   };
 
   const toggleRedeemedCode = (code: string) => {
-    setRedeemedCodes((prev) => {
+    if (onToggleRedeemedCode) {
+      onToggleRedeemedCode(code);
+      return;
+    }
+    setLocalRedeemedCodes((prev) => {
       const next = { ...prev, [code]: !prev[code] };
       try {
         localStorage.setItem('teyvat_nexus_redeemed_codes', JSON.stringify(next));
@@ -407,9 +423,8 @@ export function OverviewView({
                     : profileError || 'Conecte seu UID ou entre na sua conta para analisar builds ideais, metas e exploração.'}
               </p>
 
-              {/* Geometria Mista Limpa e Simétrica: Linha 1 (3 destaques — grade 2 col no mobile, flex limpo no PC!) + Linha 2 (4 cápsulas de Endgame) */}
+              {/* Geometria Mista Limpa e Simétrica: Linha 1 (Resina · Elenco · Conquistas) + Linha 2 (4 cápsulas de Endgame) */}
               <div className="mt-5 flex flex-col gap-2.5">
-                {/* Linha 1: Resina Radial + Elenco + Conquistas */}
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
                   <button
                     type="button"
@@ -419,13 +434,13 @@ export function OverviewView({
                     <AnimatedRing percent={resinPct} size={44} strokeWidth={3.5} color="#7dd3fc">
                       <img
                         src="https://enka.network/ui/UI_ItemIcon_210.png"
-                        alt="Resina Original"
+                        alt="Resina"
                         className="h-5 w-5 object-contain"
                       />
                     </AnimatedRing>
                     <div>
                       <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
-                        Resina Original
+                        Resina
                       </div>
                       <div className="font-mono text-sm font-extrabold text-white">
                         {hasResin ? `${resin}` : '—'}
@@ -488,13 +503,13 @@ export function OverviewView({
                   <button
                     type="button"
                     onClick={() => onNavigateTab('exploration')}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-white/25"
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-white/12 bg-black/40 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md hover:border-violet-300/45"
                   >
-                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-slate-900/85 p-0.5">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-violet-400/40 bg-slate-900 p-0.5 shadow-sm">
                       <img
                         src="https://static.wikia.nocookie.net/gensin-impact/images/1/1c/Icon_Abyssal_Star.png"
                         alt="Abismo Espiral"
-                        className="h-3 w-3 object-contain"
+                        className="h-3.5 w-3.5 object-contain"
                       />
                     </span>
                     <span className="text-[11px] text-slate-400">Abismo</span>
@@ -506,13 +521,15 @@ export function OverviewView({
                   <button
                     type="button"
                     onClick={() => onNavigateTab('exploration')}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-white/25"
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-white/12 bg-black/40 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md hover:border-rose-300/45"
                   >
-                    <img
-                      src="https://static.wikia.nocookie.net/gensin-impact/images/1/15/System_Imaginarium_Theater.png"
-                      alt="Teatro Imaginário"
-                      className="h-3.5 w-3.5 shrink-0 object-contain"
-                    />
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-400/40 bg-slate-900 p-0.5 shadow-sm">
+                      <img
+                        src="https://static.wikia.nocookie.net/gensin-impact/images/1/15/System_Imaginarium_Theater.png"
+                        alt="Teatro Imaginário"
+                        className="h-3.5 w-3.5 object-contain"
+                      />
+                    </span>
                     <span className="text-[11px] text-slate-400">Teatro</span>
                     <span className="font-mono text-[11px] font-bold text-white">
                       {profile?.theater || '—'}
@@ -522,9 +539,15 @@ export function OverviewView({
                   <button
                     type="button"
                     onClick={() => onNavigateTab('exploration')}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-rose-300/45"
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-white/12 bg-black/40 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md hover:border-orange-300/45"
                   >
-                    <span className="text-xs text-rose-400">⚔</span>
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-orange-400/40 bg-slate-900 p-0.5 shadow-sm">
+                      <img
+                        src="https://static.wikia.nocookie.net/gensin-impact/images/4/41/Stygian_Onslaught.png"
+                        alt="Confronto Estígio"
+                        className="h-3.5 w-3.5 rounded-full object-cover"
+                      />
+                    </span>
                     <span className="text-[11px] text-slate-400">Confronto</span>
                     <span className="font-mono text-[11px] font-bold text-white">
                       {profile?.stygian || '—'}
@@ -593,6 +616,9 @@ export function OverviewView({
           </div>
         </section>
       )}
+
+      {/* 1.2 RESUMO DO DIA (Bule, Comissões, Chefes, Transformador, Ganhos do Mês e Expedições) */}
+      <HomeLiveStatus onOpenJourney={() => onNavigateTab('exploration')} />
 
       {/* 1.5 BANNER ATUAL EM CARROSSEL CINEMATOGRÁFICO (Personagens + Armas + Regional automático!) */}
       {activeBannerSlides.length > 0 && (() => {
@@ -1220,15 +1246,6 @@ export function OverviewView({
                   Calendário Completo
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
-                <a
-                  href="https://act.hoyolab.com/ys/event/signin-sea-v3/index.html?act_id=e202102251931481"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/35 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/20"
-                >
-                  Check-in Diário
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
               </div>
             </div>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1312,7 +1329,7 @@ export function OverviewView({
               <p className="text-[11px] text-slate-400">
                 {explorations.length > 0
                   ? 'Toque em uma nação para expandir detalhes.'
-                  : 'Conecte os cookies da HoYoLAB para carregar o progresso real de exploração.'}
+                  : 'Sincronize sua conta para ver o progresso real de exploração.'}
               </p>
             </div>
             <button

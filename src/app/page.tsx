@@ -49,6 +49,8 @@ import { playChime } from '@/lib/sound';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   loadUserCloudData,
+  saveCloudGoals,
+  saveCloudRedeemedCodes,
   type CloudGameAccountSummary
 } from '@/lib/supabase-cloud';
 import type {
@@ -98,7 +100,7 @@ const NAV_ITEMS: Array<{ key: MainTab; label: string; icon: typeof Home }> = [
   { key: 'goals', label: 'Metas & Planos', icon: Target },
   { key: 'rankings', label: 'Builds Ideais', icon: Award },
   { key: 'wishes', label: 'Desejos', icon: Sparkles },
-  { key: 'exploration', label: 'Exploração', icon: Compass },
+  { key: 'exploration', label: 'Jornada', icon: Compass },
   { key: 'account', label: 'Conta', icon: Settings }
 ];
 
@@ -143,6 +145,7 @@ export default function TeyvatNexusPage() {
   const [libraryCharQuery, setLibraryCharQuery] = useState<string | null>(null);
   const [libraryWeaponQuery, setLibraryWeaponQuery] = useState<string | null>(null);
   const [goalPreset, setGoalPreset] = useState<GoalPresetPayload | null>(null);
+  const [redeemedCodes, setRedeemedCodes] = useState<Record<string, boolean>>({});
   const [hoveredGalleryChar, setHoveredGalleryChar] = useState<CharacterBuild | null>(null);
   const [uidQuery, setUidQuery] = useState<string>(DEFAULT_UID);
 
@@ -378,15 +381,43 @@ export default function TeyvatNexusPage() {
         setProfile(result.profile);
         setProfileError(null);
         setSelectedCharId(result.profile.characters[0]?.id || '');
+        setPersist((p) => {
+          const mergedGoals =
+            result.goals && result.goals.length > 0 ? result.goals : p.goals;
+          if ((!result.goals || result.goals.length === 0) && p.goals.length > 0) {
+            void saveCloudGoals(userId, p.goals);
+          }
+          return {
+            ...p,
+            lastUid: result.profile!.uid,
+            lastProfile: result.profile,
+            wishes: result.wishes ?? p.wishes,
+            goals: mergedGoals,
+            resin: result.profile!.realtimeNote?.currentResin ?? p.resin
+          };
+        });
+      } else if (result.wishes || (result.goals && result.goals.length > 0)) {
         setPersist((p) => ({
           ...p,
-          lastUid: result.profile!.uid,
-          lastProfile: result.profile,
           wishes: result.wishes ?? p.wishes,
-          resin: result.profile!.realtimeNote?.currentResin ?? p.resin
+          goals: result.goals && result.goals.length > 0 ? result.goals : p.goals
         }));
-      } else if (result.wishes) {
-        setPersist((p) => ({ ...p, wishes: result.wishes! }));
+      }
+      if (result.redeemedCodes) {
+        setRedeemedCodes((prev) => ({ ...prev, ...result.redeemedCodes }));
+      } else {
+        try {
+          const savedCodes = localStorage.getItem('teyvat_nexus_redeemed_codes');
+          if (savedCodes) {
+            const parsed = JSON.parse(savedCodes) as Record<string, boolean>;
+            if (parsed && Object.keys(parsed).length > 0) {
+              setRedeemedCodes(parsed);
+              void saveCloudRedeemedCodes(userId, parsed);
+            }
+          }
+        } catch {
+          // ignora
+        }
       }
 
       // Sincronização automática em tempo real via cookies criptografados da conta (qualquer dispositivo)
@@ -1006,7 +1037,7 @@ export default function TeyvatNexusPage() {
 
       {/* Coluna Principal Full-Width (estilo cinema premium sem barra lateral pesada) */}
       <div className="z-20 flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060913]/75 backdrop-blur-2xl">
+        <header className="sticky top-0 z-30 w-full overflow-x-clip border-b border-white/10 bg-[#060913]/75 backdrop-blur-2xl">
           {/* Barra sutil de progresso de rolagem no topo */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-transparent">
             <div
@@ -1017,15 +1048,15 @@ export default function TeyvatNexusPage() {
               }}
             />
           </div>
-          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-3.5 py-2.5 sm:px-6">
-            {/* Marca à esquerda com largura fixa no Desktop (evita a barra de navegação se mexer ao trocar região!) */}
-            <div className="flex shrink-0 items-center gap-2 sm:w-[215px]">
+          <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
+            {/* Marca à esquerda com largura fixa apenas em telas grandes (evita estouro ao comprimir) */}
+            <div className="flex min-w-0 shrink-0 items-center gap-2 xl:w-[205px]">
               {canGoBackMobile && (
                 <button
                   type="button"
                   onClick={handleMobileBack}
                   aria-label="Voltar"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white transition hover:border-amber-300/60 lg:hidden"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white transition hover:border-amber-300/60 lg:hidden"
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </button>
@@ -1033,14 +1064,14 @@ export default function TeyvatNexusPage() {
               <button
                 type="button"
                 onClick={() => handleNavigateTab('overview')}
-                className="flex min-w-0 items-center gap-2.5 text-left transition hover:opacity-90"
+                className="flex min-w-0 items-center gap-2 text-left transition hover:opacity-90 sm:gap-2.5"
               >
-                <NexusCrest className="h-7 w-7 shrink-0 sm:h-9 sm:w-9" />
+                <NexusCrest className="h-7 w-7 shrink-0 sm:h-8 sm:w-8 xl:h-9 xl:w-9" />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 whitespace-nowrap font-display text-xs font-extrabold tracking-wider text-white sm:text-base">
+                  <div className="flex items-center gap-1.5 whitespace-nowrap font-display text-xs font-extrabold tracking-wider text-white sm:text-sm xl:text-base">
                     TEYVAT NEXUS
                   </div>
-                  <div className="hidden truncate text-[10px] uppercase tracking-[0.14em] text-slate-400 sm:block">
+                  <div className="hidden truncate text-[10px] uppercase tracking-[0.14em] text-slate-400 xl:block">
                     {regionAtm.name} · {activeChar?.element || 'Teyvat'}
                   </div>
                 </div>
@@ -1050,7 +1081,7 @@ export default function TeyvatNexusPage() {
             {/* Navegação Horizontal Central Flutuante (Desktop) */}
             <nav
               aria-label="Navegação principal"
-              className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1 backdrop-blur-md lg:flex"
+              className="hidden min-w-0 items-center gap-0.5 overflow-x-auto rounded-full border border-white/10 bg-white/[0.04] p-1 backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex xl:gap-1"
             >
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
@@ -1069,7 +1100,7 @@ export default function TeyvatNexusPage() {
                     type="button"
                     data-tour={`nav-${item.key}`}
                     onClick={() => handleNavigateTab(item.key)}
-                    className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 ${
+                    className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold transition-all duration-200 xl:px-3.5 ${
                       active
                         ? isLightMode
                           ? 'bg-[#1c1917] text-[#faf6ee] shadow-sm'
@@ -1078,8 +1109,7 @@ export default function TeyvatNexusPage() {
                     }`}
                   >
                     <Icon
-                      className="h-3.5 w-3.5"
-                      style={active ? undefined : undefined}
+                      className={`h-3.5 w-3.5 shrink-0 ${active ? '' : 'hidden xl:block'}`}
                     />
                     <span>{shortLabel}</span>
                   </button>
@@ -1088,7 +1118,7 @@ export default function TeyvatNexusPage() {
             </nav>
 
             {/* Ações Minimalistas à direita */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 xl:gap-2">
               {/* Botão Busca Rápida Universal (Ctrl+K) */}
               <button
                 type="button"
@@ -1160,7 +1190,7 @@ export default function TeyvatNexusPage() {
                 className="flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]"
               >
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 sm:h-2 sm:w-2" />
-                <span className="max-w-[66px] truncate sm:max-w-none">
+                <span className="max-w-[66px] truncate sm:max-w-[115px] xl:max-w-[160px]">
                   {loadingProfile && !profile
                     ? 'Sincronizando...'
                     : profile
@@ -1191,6 +1221,19 @@ export default function TeyvatNexusPage() {
               guaranteed={persist.guaranteed}
               resin={profile?.realtimeNote?.currentResin ?? null}
               sections={persist.theme.homeSections}
+              redeemedCodes={redeemedCodes}
+              onToggleRedeemedCode={(code) => {
+                setRedeemedCodes((prev) => {
+                  const next = { ...prev, [code]: !prev[code] };
+                  try {
+                    localStorage.setItem('teyvat_nexus_redeemed_codes', JSON.stringify(next));
+                  } catch {
+                    // ignora
+                  }
+                  if (cloudUserId) void saveCloudRedeemedCodes(cloudUserId, next);
+                  return next;
+                });
+              }}
               onOpenCharacterDetail={(charId) => {
                 setSelectedCharId(charId);
                 setShowcaseMode('detail');
@@ -1256,20 +1299,24 @@ export default function TeyvatNexusPage() {
               initialGoalPreset={goalPreset}
               onClearGoalPreset={() => setGoalPreset(null)}
               onAddGoal={(goal) => {
-                setPersist((p) => ({ ...p, goals: [goal, ...p.goals] }));
-                notify(`Meta para ${goal.characterName} adicionada!`);
+                setPersist((p) => {
+                  const nextGoals = [goal, ...p.goals];
+                  if (cloudUserId) void saveCloudGoals(cloudUserId, nextGoals);
+                  return { ...p, goals: nextGoals };
+                });
+                notify(`Meta para ${goal.characterName} salva!`);
               }}
               onDeleteGoal={(id) => {
-                setPersist((p) => ({
-                  ...p,
-                  goals: p.goals.filter((g) => g.id !== id)
-                }));
+                setPersist((p) => {
+                  const nextGoals = p.goals.filter((g) => g.id !== id);
+                  if (cloudUserId) void saveCloudGoals(cloudUserId, nextGoals);
+                  return { ...p, goals: nextGoals };
+                });
                 notify('Meta removida.');
               }}
               onUpdateMaterial={(goalId, matId, delta) => {
-                setPersist((p) => ({
-                  ...p,
-                  goals: p.goals.map((g) =>
+                setPersist((p) => {
+                  const nextGoals = p.goals.map((g) =>
                     g.id !== goalId
                       ? g
                       : {
@@ -1283,8 +1330,10 @@ export default function TeyvatNexusPage() {
                                 }
                           )
                         }
-                  )
-                }));
+                  );
+                  if (cloudUserId) void saveCloudGoals(cloudUserId, nextGoals);
+                  return { ...p, goals: nextGoals };
+                });
               }}
             />
           </div>

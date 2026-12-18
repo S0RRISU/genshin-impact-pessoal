@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import {
+  CalendarCheck2,
   ChevronDown,
   ChevronUp,
   Compass,
@@ -12,10 +13,13 @@ import {
   Shield,
   Sparkles,
   Swords,
-  Trophy
+  Theater,
+  Trophy,
+  Wallet
 } from 'lucide-react';
 import { AnimatedRing } from '@/components/AnimatedRing';
 import { ElementIcon } from '@/components/ElementIcon';
+import { HoyolabToolsView, type ToolSubTab } from '@/components/HoyolabToolsView';
 import {
   ELEMENT_THEME,
   getOfficialNationInsignia,
@@ -60,6 +64,7 @@ export function ExplorationView({
 }: ExplorationViewProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
+  const [activeSub, setActiveSub] = useState<'regions' | ToolSubTab>('regions');
   const regionAtm = getRegionAtmosphere(activeChar?.region);
   const explorations = profile?.explorations || [];
 
@@ -81,41 +86,106 @@ export function ExplorationView({
   const specialRegions = allTopRegions.filter((r) => !mainNationIds.has(r.id));
   const topRegions = [...mainNationRegions, ...specialRegions];
 
+  const journeyTabs: Array<{ key: 'regions' | ToolSubTab; label: string; icon: typeof Compass }> = [
+    { key: 'regions', label: 'Regiões', icon: MapPin },
+    { key: 'diary', label: 'Diário', icon: Wallet },
+    { key: 'checkin', label: 'Check-in', icon: CalendarCheck2 },
+    { key: 'abyss', label: 'Abismo', icon: Swords },
+    { key: 'theater', label: 'Teatro', icon: Theater },
+    { key: 'stygian', label: 'Confronto', icon: Flame },
+    { key: 'links', label: 'Atalhos', icon: Compass }
+  ];
+
   return (
     <div className="space-y-5">
+      {/* Cabeçalho Cinematográfico Unificado: Jornada */}
+      <section className="nexus-celestial-card relative overflow-hidden rounded-2xl p-5 sm:p-6">
+        <div
+          className="pointer-events-none absolute inset-y-0 right-0 w-[55%] opacity-25"
+          style={{
+            backgroundImage: `url(${getRegionBackgroundImage(activeChar?.region)})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            WebkitMaskImage:
+              'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.45) 50%, #000 100%)',
+            maskImage:
+              'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.45) 50%, #000 100%)'
+          }}
+        />
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-400/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-300">
+              <MapPin className="h-3 w-3" />
+              <span>{regionAtm.name}</span>
+            </div>
+            <h2 className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+              Jornada
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Regiões, diário, check-in e desafios.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenSyncModal('cookies')}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-amber-300/50"
+          >
+            <KeyRound className="h-3.5 w-3.5 text-amber-300" />
+            Atualizar
+          </button>
+        </div>
+
+        <div className="relative z-10 mt-5 flex w-fit max-w-full flex-wrap items-center gap-1 rounded-full border border-white/15 bg-white/[0.05] p-1 backdrop-blur-md">
+          {journeyTabs.map((t) => {
+            const Icon = t.icon;
+            const active = activeSub === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setActiveSub(t.key)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-[#F3EFE7] text-[#060608] shadow-sm'
+                    : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {activeSub !== 'regions' ? (
+        <HoyolabToolsView
+          uid={profile?.uid}
+          activeTab={activeSub}
+          onOpenSyncModal={onOpenSyncModal}
+        />
+      ) : (
+        <>
       <section className="nexus-celestial-card rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="mb-1 flex items-center gap-2 text-xs text-amber-200">
-              <MapPin className="h-3.5 w-3.5" />
-              <span>Região em Destaque: {regionAtm.name}</span>
-            </div>
-            <h2 className="font-display text-xl font-bold text-white">
+            <h3 className="font-display text-base font-bold text-white">
               Exploração de Teyvat
-            </h2>
+            </h3>
             <p className="text-xs text-slate-400">
-              Toque em qualquer região para expandir e ver sub-áreas, Estátuas dos Sete, oferendas, tribos e chefes derrotados da sua conta.
+              Toque em uma região para ver sub-áreas, estátuas e chefes.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href="https://act.hoyolab.com/ys/app/interactive-map/index.html?lang=pt-pt"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
-            >
-              <Compass className="h-3.5 w-3.5" />
-              Mapa Interativo Oficial
-            </a>
-            <button
-              type="button"
-              onClick={() => onOpenSyncModal('cookies')}
-              className="flex items-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              Atualizar Exploração
-            </button>
-          </div>
+          <a
+            href="https://act.hoyolab.com/ys/app/interactive-map/index.html?lang=pt-pt"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+          >
+            <Compass className="h-3.5 w-3.5" />
+            Mapa Interativo
+          </a>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -507,6 +577,8 @@ export function ExplorationView({
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

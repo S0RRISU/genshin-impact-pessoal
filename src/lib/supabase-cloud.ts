@@ -6,6 +6,7 @@ import yattaAvatars from '@/lib/enka-store/yatta-avatar-pt.json';
 import yattaWeapons from '@/lib/enka-store/yatta-weapon-pt.json';
 import type {
   CharacterBuild,
+  CharacterGoal,
   ElementType,
   PlayerProfile,
   RegionExploration,
@@ -71,6 +72,8 @@ export interface CloudHydrationResult {
   accounts: CloudGameAccountSummary[];
   profile: PlayerProfile | null;
   wishes: Record<WishBanner, WishEntry[]> | null;
+  goals: CharacterGoal[] | null;
+  redeemedCodes: Record<string, boolean> | null;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -193,7 +196,7 @@ export async function loadUserCloudData(
 
   const primary = accounts[0];
   if (!primary) {
-    return { accounts: [], profile: null, wishes: null };
+    return { accounts: [], profile: null, wishes: null, goals: null, redeemedCodes: null };
   }
 
   const [snapshotsRes, recordsRes, charsRes, statesRes, wishesRes] =
@@ -420,5 +423,107 @@ export async function loadUserCloudData(
     wishes = grouped;
   }
 
-  return { accounts, profile, wishes };
+  // 5. Metas salvas na nuvem (sincronizadas entre dispositivos)
+  const goalsRec = records.find(
+    (r) => r.record_type === 'goals' && r.period_key === 'current'
+  );
+  const goalsPayload = isRecord(goalsRec?.payload_jsonb) ? goalsRec.payload_jsonb : null;
+  const goals = Array.isArray(goalsPayload?.goals)
+    ? (goalsPayload.goals as CharacterGoal[])
+    : null;
+
+  // 6. Códigos de resgate marcados pelo usuário (sincronizados entre dispositivos)
+  const codesRec = records.find(
+    (r) => r.record_type === 'redeemed_codes' && r.period_key === 'current'
+  );
+  const codesPayload = isRecord(codesRec?.payload_jsonb) ? codesRec.payload_jsonb : null;
+  const redeemedCodes = isRecord(codesPayload?.codes)
+    ? (codesPayload.codes as Record<string, boolean>)
+    : null;
+
+  return { accounts, profile, wishes, goals, redeemedCodes };
+}
+
+export async function saveCloudRedeemedCodes(
+  userId: string,
+  codes: Record<string, boolean>
+): Promise<void> {
+  if (!supabase) return;
+  const { data: accountRows } = await supabase
+    .from('game_accounts')
+    .select('id')
+    .eq('user_id', userId)
+    .order('is_primary', { ascending: false })
+    .order('created_at', { ascending: true })
+    .limit(1);
+
+  const gameAccountId = accountRows?.[0]?.id;
+  if (!gameAccountId) return;
+
+  const { data: existing } = await supabase
+    .from('account_records')
+    .select('id')
+    .eq('game_account_id', gameAccountId)
+    .eq('record_type', 'redeemed_codes')
+    .eq('period_key', 'current')
+    .limit(1);
+
+  if (existing && existing.length > 0) {
+    await supabase
+      .from('account_records')
+      .update({
+        payload_jsonb: { codes },
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', existing[0].id);
+  } else {
+    await supabase.from('account_records').insert({
+      game_account_id: gameAccountId,
+      record_type: 'redeemed_codes',
+      period_key: 'current',
+      payload_jsonb: { codes }
+    });
+  }
+}
+
+export async function saveCloudGoals(
+  userId: string,
+  goals: CharacterGoal[]
+): Promise<void> {
+  if (!supabase) return;
+  const { data: accountRows } = await supabase
+    .from('game_accounts')
+    .select('id')
+    .eq('user_id', userId)
+    .order('is_primary', { ascending: false })
+    .order('created_at', { ascending: true })
+    .limit(1);
+
+  const gameAccountId = accountRows?.[0]?.id;
+  if (!gameAccountId) return;
+
+  const { data: existing } = await supabase
+    .from('account_records')
+    .select('id')
+    .eq('game_account_id', gameAccountId)
+    .eq('record_type', 'goals')
+    .eq('period_key', 'current')
+    .limit(1);
+
+  if (existing && existing.length > 0) {
+    await supabase
+      .from('account_records')
+      .update({
+        payload_jsonb: { goals },
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', existing[0].id);
+  } else {
+    await supabase.from('account_records').insert({
+      game_account_id: gameAccountId,
+      record_type: 'goals',
+      period_key: 'current',
+      payload_jsonb: { goals }
+    });
+  }
 }

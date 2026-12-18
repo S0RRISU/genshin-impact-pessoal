@@ -23,7 +23,7 @@ export function AnimatedRing({
   size = 48,
   strokeWidth = 3.2,
   color,
-  trackColor = 'rgba(255,255,255,0.14)',
+  trackColor = 'rgba(148, 163, 184, 0.24)',
   children,
   className = ''
 }: AnimatedRingProps) {
