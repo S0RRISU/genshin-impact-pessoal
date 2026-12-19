@@ -503,7 +503,7 @@ export function OverviewView({
                   <button
                     type="button"
                     onClick={() => onNavigateTab('exploration')}
-                    className="inline-flex items-center justify-center gap-2 rounded-full border border-white/12 bg-black/40 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md hover:border-violet-300/45"
+                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/12 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md hover:border-violet-300/45"
                   >
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-violet-400/40 bg-slate-900 p-0.5 shadow-sm">
                       <img
@@ -521,7 +521,7 @@ export function OverviewView({
                   <button
                     type="button"
                     onClick={() => onNavigateTab('exploration')}
-                    className="inline-flex items-center justify-center gap-2 rounded-full border border-white/12 bg-black/40 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md hover:border-rose-300/45"
+                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/12 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md hover:border-rose-300/45"
                   >
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-400/40 bg-slate-900 p-0.5 shadow-sm">
                       <img
@@ -539,7 +539,7 @@ export function OverviewView({
                   <button
                     type="button"
                     onClick={() => onNavigateTab('exploration')}
-                    className="inline-flex items-center justify-center gap-2 rounded-full border border-white/12 bg-black/40 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md hover:border-orange-300/45"
+                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/12 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md hover:border-orange-300/45"
                   >
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-orange-400/40 bg-slate-900 p-0.5 shadow-sm">
                       <img
@@ -557,7 +557,7 @@ export function OverviewView({
                   <button
                     type="button"
                     onClick={() => onNavigateTab('rankings')}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-amber-300/45"
+                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-black/40 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:border-amber-300/45"
                   >
                     <Crown className="h-3.5 w-3.5 shrink-0 text-amber-300" />
                     <span className="text-[11px] text-slate-400">Builds</span>

@@ -1063,6 +1063,7 @@ export default function TeyvatNexusPage() {
               )}
               <button
                 type="button"
+                data-no-3d="true"
                 onClick={() => handleNavigateTab('overview')}
                 className="flex min-w-0 items-center gap-2 text-left transition hover:opacity-90 sm:gap-2.5"
               >

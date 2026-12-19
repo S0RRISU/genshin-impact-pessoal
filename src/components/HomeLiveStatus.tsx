@@ -36,48 +36,30 @@ function formatDuration(seconds: number): string {
 const HOME_CACHE_KEY = 'teyvat_nexus_home_live_v1';
 
 export function HomeLiveStatus({ onOpenJourney, onNoteLoaded }: HomeLiveStatusProps) {
-  const [note, setNote] = useState<HoyolabDetailedNote | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const raw = localStorage.getItem(HOME_CACHE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { note?: HoyolabDetailedNote };
-        return parsed.note || null;
-      }
-    } catch {
-      // ignora
-    }
-    return null;
-  });
-  const [checkin, setCheckin] = useState<HoyolabCheckinData | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const raw = localStorage.getItem(HOME_CACHE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { checkin?: HoyolabCheckinData };
-        return parsed.checkin || null;
-      }
-    } catch {
-      // ignora
-    }
-    return null;
-  });
-  const [diary, setDiary] = useState<HoyolabDiaryData | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const raw = localStorage.getItem(HOME_CACHE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { diary?: HoyolabDiaryData };
-        return parsed.diary || null;
-      }
-    } catch {
-      // ignora
-    }
-    return null;
-  });
+  const [note, setNote] = useState<HoyolabDetailedNote | null>(null);
+  const [checkin, setCheckin] = useState<HoyolabCheckinData | null>(null);
+  const [diary, setDiary] = useState<HoyolabDiaryData | null>(null);
   const [loading, setLoading] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [claimHint, setClaimHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(HOME_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          note?: HoyolabDetailedNote;
+          checkin?: HoyolabCheckinData;
+          diary?: HoyolabDiaryData;
+        };
+        if (parsed.note) setNote(parsed.note);
+        if (parsed.checkin) setCheckin(parsed.checkin);
+        if (parsed.diary) setDiary(parsed.diary);
+      }
+    } catch {
+      // ignora
+    }
+  }, []);
 
   useEffect(() => {
     if (note) {

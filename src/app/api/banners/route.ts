@@ -1,4 +1,9 @@
 import { NextResponse } from 'next/server';
+import yattaWeapons from '@/lib/enka-store/yatta-weapon-pt.json';
+
+const weaponPtMap = (
+  yattaWeapons as unknown as { data: { items: Record<string, { name?: string }> } }
+).data.items;
 
 export interface LiveBannerCharacter {
   id: string;
@@ -212,12 +217,16 @@ export async function GET() {
           rarity: Number(c.rarity || 5)
         })),
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        weapons: (Array.isArray(b.weapons) ? b.weapons : []).map((w: any) => ({
-          id: String(w.id || ''),
-          name: String(w.name || ''),
-          icon: String(w.icon || ''),
-          rarity: Number(w.rarity || 5)
-        })),
+        weapons: (Array.isArray(b.weapons) ? b.weapons : []).map((w: any) => {
+          const wid = String(w.id || '');
+          const ptName = wid ? weaponPtMap[wid]?.name : undefined;
+          return {
+            id: wid,
+            name: ptName || String(w.name || ''),
+            icon: String(w.icon || ''),
+            rarity: Number(w.rarity || 5)
+          };
+        }),
         startTime: parseEpoch(b.start_time),
         endTime: parseEpoch(b.end_time)
       }));

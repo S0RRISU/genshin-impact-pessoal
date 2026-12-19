@@ -118,12 +118,12 @@ export function ThemeStudioDrawer({
             </div>
           </section>
 
-          {/* 2. Estilo Visual (paletas limpas, sem carnaval RGB) */}
+          {/* 2. Estilo Visual com Mini Pré-visualização Real */}
           <section>
             <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               Estilo Visual
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               {THEME_PRESETS.map((preset) => {
                 const active = theme.presetId === preset.id;
                 return (
@@ -139,17 +139,68 @@ export function ThemeStudioDrawer({
                         borderHex: preset.borderHex
                       })
                     }
-                    className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
+                    className={`group flex flex-col overflow-hidden rounded-xl border text-left transition ${
                       active
-                        ? 'border-amber-300/60 bg-white/10 text-white'
-                        : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.06]'
+                        ? 'border-amber-300/75 bg-white/10 text-white ring-1 ring-amber-300/40'
+                        : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:bg-white/[0.06]'
                     }`}
                   >
-                    <span
-                      className="h-4 w-4 shrink-0 rounded-full border border-white/25"
-                      style={{ background: preset.accentHex }}
-                    />
-                    <span className="truncate text-xs font-semibold">{preset.name}</span>
+                    {/* Mini prévia visual do tema */}
+                    <div
+                      className="relative h-14 w-full overflow-hidden p-2"
+                      style={{
+                        background: isLight
+                          ? `linear-gradient(135deg, #faf6ee 0%, #f1eadc 65%, ${preset.accentHex}28 100%)`
+                          : `linear-gradient(135deg, #060913 0%, #0d1526 65%, ${preset.accentHex}33 100%)`
+                      }}
+                    >
+                      {/* Mini barra de navegação */}
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <span
+                          className="h-1.5 w-6 rounded-full"
+                          style={{ background: preset.accentHex }}
+                        />
+                        <span className="flex gap-0.5">
+                          <span className="h-1.5 w-2.5 rounded-full bg-white/20" />
+                          <span className="h-1.5 w-2.5 rounded-full bg-white/20" />
+                        </span>
+                      </div>
+                      {/* Mini card + botão */}
+                      <div
+                        className="flex items-center justify-between rounded-md border p-1.5"
+                        style={{
+                          borderColor: `${preset.borderHex}55`,
+                          backgroundColor: isLight ? 'rgba(255,255,255,0.72)' : 'rgba(6,9,19,0.62)'
+                        }}
+                      >
+                        <div className="space-y-1">
+                          <div
+                            className="h-1.5 w-10 rounded-full"
+                            style={{ background: isLight ? '#1c1917' : '#f8fafc', opacity: 0.75 }}
+                          />
+                          <div
+                            className="h-1 w-7 rounded-full"
+                            style={{ background: preset.accentHex, opacity: 0.85 }}
+                          />
+                        </div>
+                        <span
+                          className="h-3 w-5 rounded-full"
+                          style={{
+                            background: preset.accentHex,
+                            boxShadow: '0 2px 0 rgba(0,0,0,0.28)'
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-1.5 px-2.5 py-2">
+                      <span className="truncate text-[11px] font-semibold">{preset.name}</span>
+                      {active && (
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ background: preset.accentHex }}
+                        />
+                      )}
+                    </div>
                   </button>
                 );
               })}
